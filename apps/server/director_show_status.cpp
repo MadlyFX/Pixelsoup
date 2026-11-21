@@ -23,41 +23,41 @@ void DirectorShowLoop::print_status(DirectorTick &tick) {
     auto &scene_frame = tick.scene_frame;
     auto &authored_scene_digest = tick.authored_scene_digest;
     auto &feed_map = tick.feed_map;
-    since_status += sealed_this_iteration;
-    if (sealed_this_iteration != 0U && since_status >= interval) {
-        since_status = 0U;
+    timing.since_status += sealed_this_iteration;
+    if (sealed_this_iteration != 0U && timing.since_status >= timing.interval) {
+        timing.since_status = 0U;
         ClusterObservation cluster =
             observe_cluster(input.show_frame.value());
-        cluster.diagnostics_recording = cluster_diagnostics.available();
+        cluster.diagnostics_recording = cluster_state.cluster_diagnostics.available();
         const std::string node_tracking_text =
-            summarize_node_tracking(director_node_tracking);
+            summarize_node_tracking(cluster_state.director_node_tracking);
         {
             // A file write and a flush, so not inside the gate.
             const AuthorityGate::Away filing{authority_gate};
-            static_cast<void>(cluster_diagnostics.append(cluster));
+            static_cast<void>(cluster_state.cluster_diagnostics.append(cluster));
         }
         std::cout << "director show-frame=" << input.show_frame.value()
                   << " control-frame=" << control_frame.value()
-                  << " transport=" << transport_label(transport.state())
-                  << " sealed=" << sealed << " anchors=" << anchors
+                  << " transport=" << transport_label(timing.transport.state())
+                  << " sealed=" << timing.sealed << " anchors=" << timing.anchors
                   << " pacer-lag=" << cluster.pacer_lag_frames
-                  << boundary_wake_text(boundary_lateness.take())
+                  << boundary_wake_text(timing.boundary_lateness.take())
                   // What sealing waited for this thread at the gate, and the
                   // longest this thread stayed inside it.
                   << authority_gate_text(authority_gate.take())
-                  << " tracked=" << tracked.size()
+                  << " tracked=" << cluster_state.tracked.size()
                   // Poses replaced in a session's mailbox before that
                   // session drained them. Nonzero means some node's plate
                   // is running behind the others'.
                   // What the control frame - the clock the whole
                   // cohort keys to - is actually paced by.
                   << " clock="
-                  << (director_clock.requires_reference
-                          ? (director_clock.locked() ? "reference"
+                  << (timing.director_clock.requires_reference
+                          ? (timing.director_clock.locked() ? "reference"
                                                      : "unreferenced")
                           : "system")
                   << " clock-unreferenced="
-                  << director_clock.unreferenced_frames
+                  << timing.director_clock.unreferenced_frames
                   << " poses-sent="
                   << cluster.sessions.sent_tracked_poses
                   << " poses-coalesced="
@@ -88,8 +88,8 @@ void DirectorShowLoop::print_status(DirectorTick &tick) {
         if (options.output) {
             std::cout << " feed=" << output::digest(feed_map);
         }
-        if (presenter != nullptr) {
-            std::cout << gpu_timing_text(presenter->timing());
+        if (presentation.presenter != nullptr) {
+            std::cout << gpu_timing_text(presentation.presenter->timing());
         }
         // Camera tracking, for the Director with no editor attached.
         // A headless stage machine is exactly the deployment that
@@ -99,7 +99,7 @@ void DirectorShowLoop::print_status(DirectorTick &tick) {
         for (const scene::TrackedCameraView &reported :
              scene_frame.tracked_cameras) {
             const server::TrackerListenerStatus tracking =
-                tracker_listeners.status(reported.source);
+                camera_tracking.tracker_listeners.status(reported.source);
             if (!tracking.source.enabled &&
                 tracking.state == server::TrackerListenerState::Idle) {
                 continue;
@@ -112,7 +112,7 @@ void DirectorShowLoop::print_status(DirectorTick &tick) {
                 << " poses=" << tracking.accepted << '/'
                 << tracking.datagrams;
             if (const auto *entry =
-                    director_pose_channels.find(reported.camera);
+                    camera_tracking.director_pose_channels.find(reported.camera);
                 entry != nullptr) {
                 std::cout << " held="
                           << entry->channel.counters().held_frames;
@@ -136,13 +136,13 @@ void DirectorShowLoop::report_backlog(ControlBacklogEvent event) {
         sealer_notes.project_message = "EDITS RESUMED";
         return;
     }
-    std::cerr << "Director stalled: " << tracked.size()
+    std::cerr << "Director stalled: " << cluster_state.tracked.size()
               << " control frames are unretired, so no frame is sealed and "
                  "operator edits are not applied. released-through="
               << barrier.released_through().through_frame.value();
     bool waiting_on_nodes = false;
-    if (!tracked.empty()) {
-        if (const auto oldest = barrier.snapshot(tracked.front())) {
+    if (!cluster_state.tracked.empty()) {
+        if (const auto oldest = barrier.snapshot(cluster_state.tracked.front())) {
             const net::DirectorFrameBarrierSummary &summary = oldest.value();
             waiting_on_nodes =
                 summary.prepared + summary.lost < summary.members;
@@ -170,10 +170,10 @@ void DirectorShowLoop::report_backlog(ControlBacklogEvent event) {
 void DirectorShowLoop::report_lockstep_demotions() {
     const net::DirectorFrameBarrierObserverDiagnostics diagnostics =
         barrier.observer_diagnostics();
-    if (diagnostics.lockstep_demotions == reported_lockstep_demotions) {
+    if (diagnostics.lockstep_demotions == cluster_state.reported_lockstep_demotions) {
         return;
     }
-    reported_lockstep_demotions = diagnostics.lockstep_demotions;
+    cluster_state.reported_lockstep_demotions = diagnostics.lockstep_demotions;
     std::cerr << "Director took node " << diagnostics.last_demoted_node
               << " out of lockstep: it held every output more than "
               << barrier.limits().max_cohort_lag_frames
@@ -187,26 +187,26 @@ void DirectorShowLoop::report_lockstep_demotions() {
 
 void DirectorShowLoop::report_stopping() {
     ClusterObservation final_cluster =
-        observe_cluster(transport.frame_at(scheduler.sealed_through()).value());
-    final_cluster.diagnostics_recording = cluster_diagnostics.available();
-    static_cast<void>(cluster_diagnostics.append(final_cluster));
+        observe_cluster(timing.transport.frame_at(scheduler.sealed_through()).value());
+    final_cluster.diagnostics_recording = cluster_state.cluster_diagnostics.available();
+    static_cast<void>(cluster_state.cluster_diagnostics.append(final_cluster));
     std::cout << "director stopping"
               << " show-frame="
-              << transport.frame_at(scheduler.sealed_through()).value()
+              << timing.transport.frame_at(scheduler.sealed_through()).value()
               << " control-frame=" << scheduler.sealed_through().value()
-              << " transport=" << transport_label(transport.state())
-              << " sealed=" << sealed << " anchors=" << anchors
+              << " transport=" << transport_label(timing.transport.state())
+              << " sealed=" << timing.sealed << " anchors=" << timing.anchors
               << " pacer-lag=" << final_cluster.pacer_lag_frames
-              << " tracked=" << tracked.size()
-              << " present-failures=" << present_failures << " surface="
+              << " tracked=" << cluster_state.tracked.size()
+              << " present-failures=" << presentation.present_failures << " surface="
               << (options.edit
                       ? "editor"
-                      : (presenter && presenter->windowed() ? "window"
+                      : (presentation.presenter && presentation.presenter->windowed() ? "window"
                                                             : "headless"))
               << " released-through="
               << barrier.released_through().through_frame.value();
     if (options.edit) {
-        std::cout << " editor-frame-calls=" << editor_frame_calls;
+        std::cout << " editor-frame-calls=" << editor_ui.editor_frame_calls;
     }
     // Only when it happened: a run that refused nothing reads as it did.
     if (refused_operator_requests != 0U) {

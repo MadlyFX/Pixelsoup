@@ -914,8 +914,8 @@ PhaseExit DirectorShowLoop::refresh_editor(DirectorTick &tick) {
     auto &compositor_graph = tick.compositor_graph;
     auto &handled = tick.handled;
     auto &fast_show = tick.fast_show;
-    assets::AssetRegistry &asset_registry = director_asset_registry;
-    if (options.edit && editor) handled = true;
+    assets::AssetRegistry &asset_registry = asset_state.director_asset_registry;
+    if (options.edit && editor_ui.editor) handled = true;
     // Keep pointer feedback independent of the authored show rate. The
     // control loop also wakes at this deadline, so a 50 Hz (or slower)
     // show cannot cap panel interaction below 60 Hz. For faster shows,
@@ -923,9 +923,9 @@ PhaseExit DirectorShowLoop::refresh_editor(DirectorTick &tick) {
     // rather than rendering on every control-loop poll.
     fast_show = static_cast<core::u64>(input.rate.numerator) >
         static_cast<core::u64>(input.rate.denominator) * 60U;
-    if (handled && (now >= next_editor_refresh ||
-                    (fast_show && last_editor_control_frame != control_frame))) {
-        last_editor_control_frame = control_frame;
+    if (handled && (now >= editor_ui.next_editor_refresh ||
+                    (fast_show && editor_ui.last_editor_control_frame != control_frame))) {
+        editor_ui.last_editor_control_frame = control_frame;
         EditorViewInputs inputs;
         if (const PhaseExit exit = project_stage_contents(tick, inputs)) {
             return exit;
@@ -963,31 +963,31 @@ PhaseExit DirectorShowLoop::refresh_editor(DirectorTick &tick) {
         // Read only. The tracker was sampled and stamped at the frame
         // boundary above; the panel reports that, and never drives it.
         const editor::LiveDataState live_data_view =
-            director_live_data(tracker_listeners, authored_tracking_sources,
-                               director_pose_channels, director_pose_predictors,
+            director_live_data(camera_tracking.tracker_listeners, authored_tracking_sources,
+                               camera_tracking.director_pose_channels, camera_tracking.director_pose_predictors,
                                scene_frame, feed_map,
                                input.control_frame.value(),
                                timeline.program_frame,
-                               director_node_tracking,
-                               &live_data_surface_meshes);
+                               cluster_state.director_node_tracking,
+                               &editor_ui.live_data_surface_meshes);
         observe_timeline_playback(tick, inputs);
-        next_editor_refresh = Clock::now() + editor_refresh_interval;
+        editor_ui.next_editor_refresh = Clock::now() + editor_refresh_interval;
         refresh_history_state();
         // Stage's menu also shows how far the whole project's editor
         // proxies have got.
         const ProxyGenerationWorker::Totals all_proxies =
-            director_proxy_generator != nullptr
-                ? director_proxy_generator->totals()
+            presentation.director_proxy_generator != nullptr
+                ? presentation.director_proxy_generator->totals()
                 : ProxyGenerationWorker::Totals{};
-        editor->set_view_media_counts(
-            editor::ViewMediaCounts{program_view_proxies.proxied,
-                                    program_view_proxies.waiting,
-                                    program_view_proxies.waiting_made_frames,
-                                    program_view_proxies.waiting_total_frames},
-            editor::ViewMediaCounts{stage_view_proxies.proxied,
-                                    stage_view_proxies.waiting,
-                                    stage_view_proxies.waiting_made_frames,
-                                    stage_view_proxies.waiting_total_frames,
+        editor_ui.editor->set_view_media_counts(
+            editor::ViewMediaCounts{presentation.program_view_proxies.proxied,
+                                    presentation.program_view_proxies.waiting,
+                                    presentation.program_view_proxies.waiting_made_frames,
+                                    presentation.program_view_proxies.waiting_total_frames},
+            editor::ViewMediaCounts{presentation.stage_view_proxies.proxied,
+                                    presentation.stage_view_proxies.waiting,
+                                    presentation.stage_view_proxies.waiting_made_frames,
+                                    presentation.stage_view_proxies.waiting_total_frames,
                                     all_proxies.made_frames,
                                     all_proxies.total_frames});
         // Drawing the panels and rendering Program and Stage is the slow part
@@ -997,31 +997,31 @@ PhaseExit DirectorShowLoop::refresh_editor(DirectorTick &tick) {
         // the control frames every node is waiting for.
         const auto draw_editor = [&] {
             const AuthorityGate::Away drawing{authority_gate};
-            return editor->frame(
+            return editor_ui.editor->frame(
                 scene_frame, timeline, keyframes, elements, effects,
                 hardware_map, feed_map, switcher_view, asset_registry,
                 thumbnail_observations, compositor_graph, project_view,
-                output_monitor, hardware_runtime, director_sync.policy,
-                preferences_view, project_settings_view,
-                library_proxy_runtime, stage_lanes,
-                clip_clipboard.span_duration(), selection_set_summaries,
-                key_scale_preview, filmstrip_observations, live_data_view,
+                output_monitor, hardware_runtime, cluster_state.director_sync.policy,
+                editor_ui.preferences_view, project_settings_view,
+                editor_ui.library_proxy_runtime, stage_lanes,
+                clipboards.clip_clipboard.span_duration(), selection_set_summaries,
+                requests.key_scale_preview, filmstrip_observations, live_data_view,
                 authored_tracking_sources, stage_markers, inputs.asset_viewer,
-                history_state);
+                editor_ui.history_state);
         };
         auto editor_frame = draw_editor();
-        ++editor_frame_calls;
+        ++editor_ui.editor_frame_calls;
         // Shown again next frame only while the panel keeps asking.
-        asset_viewer_request = editor_frame.asset_viewer;
-        editor_program_full_media =
+        editor_ui.asset_viewer_request = editor_frame.asset_viewer;
+        presentation.editor_program_full_media =
             editor_frame.program_media == editor::MediaRendition::Full;
-        editor_stage_full_media =
+        presentation.editor_stage_full_media =
             editor_frame.stage_media == editor::MediaRendition::Full;
-        plateset_viewed = editor_frame.plateset_viewed;
+        editor_ui.plateset_viewed = editor_frame.plateset_viewed;
         if (editor_frame.plateset_analyse.has_value() &&
-            plateset_motion != nullptr) {
+            editor_ui.plateset_motion != nullptr) {
             const assets::Asset *const asset =
-                director_asset_registry.asset(*editor_frame.plateset_analyse);
+                asset_state.director_asset_registry.asset(*editor_frame.plateset_analyse);
             const auto *const set =
                 asset != nullptr ? std::get_if<assets::PlatesetAsset>(asset)
                                  : nullptr;
@@ -1029,7 +1029,7 @@ PhaseExit DirectorShowLoop::refresh_editor(DirectorTick &tick) {
                 server::PlateSources plates{};
                 for (std::size_t slot = 0U; slot < plates.size(); ++slot) {
                     const assets::Asset *const plate =
-                        director_asset_registry.asset(set->slots[slot].media);
+                        asset_state.director_asset_registry.asset(set->slots[slot].media);
                     const auto *const media =
                         plate != nullptr
                             ? std::get_if<assets::MediaAsset>(plate)
@@ -1041,7 +1041,7 @@ PhaseExit DirectorShowLoop::refresh_editor(DirectorTick &tick) {
                         media->source, media->fingerprint,
                         media->frame_count.value_or(0U), *media->frame_rate};
                 }
-                plateset_motion->analyse(
+                editor_ui.plateset_motion->analyse(
                     set->id, std::move(plates),
                     editor_frame.plateset_pathway ==
                             editor::PlatesetAnalysisPathway::Moments
@@ -1069,16 +1069,16 @@ PhaseExit DirectorShowLoop::refresh_editor(DirectorTick &tick) {
             }
         }
         if (editor_frame.output_lifecycle.has_value() &&
-            lifecycle_controller) {
-            lifecycle_controller->submit(*editor_frame.output_lifecycle);
+            editor_ui.lifecycle_controller) {
+            editor_ui.lifecycle_controller->submit(*editor_frame.output_lifecycle);
         }
-        if (processor_monitor) {
+        if (editor_ui.processor_monitor) {
             if (editor_frame.search_processors) {
-                processor_monitor->search();
+                editor_ui.processor_monitor->search();
             }
             for (const editor::HardwareProcessorEdidRequest &write :
                  editor_frame.processor_edid_writes) {
-                processor_monitor->write_edid(devices::ProcessorEdidWrite{
+                editor_ui.processor_monitor->write_edid(devices::ProcessorEdidWrite{
                     write.processor, write.input, write.width, write.height,
                     write.refresh_millihertz});
             }
@@ -1121,31 +1121,31 @@ PhaseExit DirectorShowLoop::project_stage_contents(DirectorTick &tick,
     timeline = editor::EditorTimeline{
         stage_show_frame.value(),
         input.show_frame.value(),
-        transport.anchor().first_frame.value(),
-        transport.anchor().last_frame.value(),
+        timing.transport.anchor().first_frame.value(),
+        timing.transport.anchor().last_frame.value(),
         stage_playing,
-        transport.state() == show::TransportState::Playing,
-        transport.anchor().loop,
-        transport.anchor().rate.numerator,
-        transport.anchor().rate.denominator};
+        timing.transport.state() == show::TransportState::Playing,
+        timing.transport.anchor().loop,
+        timing.transport.anchor().rate.numerator,
+        timing.transport.anchor().rate.denominator};
     {
         // The cue picture belongs to the playhead the timeline
         // drives: Preview's while rehearsing, the show's otherwise.
         const show::CueStatus cues =
-            (preview_transport.has_value() ? *preview_transport
-                                           : transport)
+            (timing.preview_transport.has_value() ? *timing.preview_transport
+                                           : timing.transport)
                 .cue_status(control_frame);
-        timeline.cues_armed = transport.anchor().cues_armed;
+        timeline.cues_armed = timing.transport.anchor().cues_armed;
         timeline.held_cue = doc::NodeId{cues.held};
         timeline.looping_cue = doc::NodeId{cues.looping};
         timeline.next_cue = doc::NodeId{cues.next};
         timeline.frames_to_next_cue = cues.frames_to_next;
         timeline.frames_to_loop_restart = cues.frames_to_restart;
     }
-    stage_clips = scene_model.clips(stage_scene_frame.id);
-    stage_lanes = scene_model.lanes(stage_scene_frame.id);
+    stage_clips = models.scene_model.clips(stage_scene_frame.id);
+    stage_lanes = models.scene_model.lanes(stage_scene_frame.id);
     stage_markers =
-        scene_model.markers(stage_scene_frame.id);
+        models.scene_model.markers(stage_scene_frame.id);
     auto selection_set_catalog = scene::selection_sets(
         scheduler.sealed_document(), stage_scene_frame.id);
     if (selection_set_catalog) {
@@ -1158,16 +1158,16 @@ PhaseExit DirectorShowLoop::project_stage_contents(DirectorTick &tick,
         return 1;
     }
     const auto stage_cameras =
-        scene_model.cameras(stage_scene_frame.id);
+        models.scene_model.cameras(stage_scene_frame.id);
     authored_tracking_sources =
-        scene_model.tracking_sources();
-    if (scene_model.linked_error()) project_message = "Linked scene: " + scene_model.linked_error()->message;
+        models.scene_model.tracking_sources();
+    if (models.scene_model.linked_error()) project.project_message = "Linked scene: " + models.scene_model.linked_error()->message;
     elements = scene_elements(
         scheduler, stage_scene_frame, stage_clips,
         stage_show_frame.value(), stage_lanes, stage_cameras,
-        authored_tracking_sources, &scene_model.linked_scene());
+        authored_tracking_sources, &models.scene_model.linked_scene());
     for (auto& element : elements) if (element.linked) {
-        const auto link_status = blender_links.status_for_source(element.linked_source_uuid);
+        const auto link_status = linked_scenes.blender_links.status_for_source(element.linked_source_uuid);
         element.linked_listening = link_status && link_status->listening;
         if (link_status) {
             element.linked_connected = link_status->connected;
@@ -1177,7 +1177,7 @@ PhaseExit DirectorShowLoop::project_stage_contents(DirectorTick &tick,
         }
         if (element.linked_paused) element.linked_status = "Resume source updates to sync pending Blender changes automatically.";
     }
-    const auto all_effects = scene_model.effects();
+    const auto all_effects = models.scene_model.effects();
     for (const scene::EffectInstance &effect : all_effects) {
         const bool in_stage =
             std::any_of(elements.begin(), elements.end(),
@@ -1188,7 +1188,7 @@ PhaseExit DirectorShowLoop::project_stage_contents(DirectorTick &tick,
             effects.push_back(effect);
         }
     }
-    const auto all_keyframes = scene_model.channel_keyframes();
+    const auto all_keyframes = models.scene_model.channel_keyframes();
     for (const scene::ChannelKeyframes &channel : all_keyframes) {
         const bool element_channel =
             std::any_of(elements.begin(), elements.end(),
@@ -1232,15 +1232,15 @@ void DirectorShowLoop::project_switcher_and_links(DirectorTick &tick,
     auto &project_view = inputs.project_view;
     // A published revision is listed only while it is on air; the
     // retained rollback is reached through Roll back Program.
-    listed_scenes.clear();
+    linked_scenes.listed_scenes.clear();
     for (const auto& info : scene_infos) {
         const bool revision = !scene::publication::text(scheduler.sealed_document().get(info.id),
                                                         scene::publication::revision).empty();
         if (!revision || (switcher_anchor && (info.id == switcher_anchor->program_scene
                 || info.id == switcher_anchor->rehearsal_scene)))
-            listed_scenes.push_back(info);
+            linked_scenes.listed_scenes.push_back(info);
     }
-    switcher_view.scenes = listed_scenes;
+    switcher_view.scenes = linked_scenes.listed_scenes;
     switcher_view.program_scene = switcher_anchor.has_value()
                                       ? switcher_anchor->program_scene
                                       : scene_frame.id;
@@ -1270,7 +1270,7 @@ void DirectorShowLoop::project_switcher_and_links(DirectorTick &tick,
                                : switcher_progress.mix());
     switcher_view.transition_active = switcher_progress.active;
     switcher_view.loop_fade_active = loop_blend.has_value();
-    switcher_view.rehearsal_mode = rehearsal_mode;
+    switcher_view.rehearsal_mode = timing.rehearsal_mode;
     switcher_view.rehearsal_locked = switcher_progress.active;
     switcher_view.dissolve_compatible = false;
     if (switcher_anchor.has_value()) {
@@ -1291,73 +1291,73 @@ void DirectorShowLoop::project_switcher_and_links(DirectorTick &tick,
                                                rehearsal_info->canvas);
     }
     const auto publication_program_node=switcher_anchor ? scheduler.sealed_document().get(switcher_anchor->program_scene) : nullptr;
-    publication_storage=scene::publication::text(publication_program_node,scene::publication::storage);
-    const bool publication_waiting=publication_staging || scene::publication::integer(publication_program_node,scene::publication::candidate) != 0;
-    if (!director_publication_verification.diagnostic().empty() && !publication_staging)
-        publication_message=std::string{director_publication_verification.diagnostic()};
-    else if (publication_waiting && !publication_staging && publication_activation <= control_frame.value())
-        publication_message="Waiting for complete GPU residency: "+std::to_string(director_asset_cohort.ready_members)+" / "+std::to_string(director_asset_cohort.members)+" nodes ready.";
-    else if (publication_activation && control_frame.value() >= publication_activation && director_asset_cohort.visible)
-        publication_message="Program published at control frame "+std::to_string(director_asset_cohort.visible_commit)+"; Blender may keep editing Preview.";
+    linked_scenes.publication_storage=scene::publication::text(publication_program_node,scene::publication::storage);
+    const bool publication_waiting=linked_scenes.publication_staging || scene::publication::integer(publication_program_node,scene::publication::candidate) != 0;
+    if (!linked_scenes.director_publication_verification.diagnostic().empty() && !linked_scenes.publication_staging)
+        linked_scenes.publication_message=std::string{linked_scenes.director_publication_verification.diagnostic()};
+    else if (publication_waiting && !linked_scenes.publication_staging && linked_scenes.publication_activation <= control_frame.value())
+        linked_scenes.publication_message="Waiting for complete GPU residency: "+std::to_string(asset_state.director_asset_cohort.ready_members)+" / "+std::to_string(asset_state.director_asset_cohort.members)+" nodes ready.";
+    else if (linked_scenes.publication_activation && control_frame.value() >= linked_scenes.publication_activation && asset_state.director_asset_cohort.visible)
+        linked_scenes.publication_message="Program published at control frame "+std::to_string(asset_state.director_asset_cohort.visible_commit)+"; Blender may keep editing Preview.";
     // A Blender-linked scene is live wherever it is, so taking it is
     // an ordinary cut. Only a frozen revision in Preview publishes.
     switcher_view.linked_publication=switcher_anchor
         && !scene::publication::text(scheduler.sealed_document().get(switcher_anchor->rehearsal_scene),scene::publication::revision).empty();
-    switcher_view.publication_pending=publication_waiting || publication_activation > control_frame.value();
-    if (publication_message != publication_message_shown) {
-        publication_message_shown = publication_message;
-        project_message = "PUBLISH - " + publication_message;
+    switcher_view.publication_pending=publication_waiting || linked_scenes.publication_activation > control_frame.value();
+    if (linked_scenes.publication_message != linked_scenes.publication_message_shown) {
+        linked_scenes.publication_message_shown = linked_scenes.publication_message;
+        project.project_message = "PUBLISH - " + linked_scenes.publication_message;
     }
-    blender_state = blender_links.discovery();
+    blender_state = linked_scenes.blender_links.discovery();
     // The Publish card and the Connect dialog speak about the Preview
     // scene's link; every scene row speaks about its own.
     const doc::NodeId blender_preview = switcher_anchor ? switcher_anchor->rehearsal_scene : doc::NodeId{};
-    const auto preview_link = blender_links.status_for_scene(blender_preview);
-    scene_link_details = preview_link ? preview_link->message : std::string{};
-    scene_link_diagnostics = preview_link ? link_diagnostics(*preview_link) : std::string{};
-    blender_preview_instance = blender_links.instance_for_scene(blender_preview);
-    blender_views = blender_links.views();
-    blender_scene_states.clear();
-    for (const auto& view : blender_views) {
-        const auto saved = std::find_if(blender_associations.begin(), blender_associations.end(),
+    const auto preview_link = linked_scenes.blender_links.status_for_scene(blender_preview);
+    linked_scenes.scene_link_details = preview_link ? preview_link->message : std::string{};
+    linked_scenes.scene_link_diagnostics = preview_link ? link_diagnostics(*preview_link) : std::string{};
+    blender_preview_instance = linked_scenes.blender_links.instance_for_scene(blender_preview);
+    linked_scenes.blender_views = linked_scenes.blender_links.views();
+    linked_scenes.blender_scene_states.clear();
+    for (const auto& view : linked_scenes.blender_views) {
+        const auto saved = std::find_if(linked_scenes.blender_associations.begin(), linked_scenes.blender_associations.end(),
             [&](const BlenderAssociation& item) { return item.scene == view.scene; });
-        blender_scene_states.push_back(editor::BlenderSceneState{view.scene,
-            saved == blender_associations.end() ? std::string_view{} : std::string_view{saved->file},
+        linked_scenes.blender_scene_states.push_back(editor::BlenderSceneState{view.scene,
+            saved == linked_scenes.blender_associations.end() ? std::string_view{} : std::string_view{saved->file},
             view.running, view.opening, view.connected, view.pending, view.failed, view.status});
     }
-    for (const auto& saved : blender_associations)
-        if (!saved.file.empty() && std::none_of(blender_views.begin(), blender_views.end(),
+    for (const auto& saved : linked_scenes.blender_associations)
+        if (!saved.file.empty() && std::none_of(linked_scenes.blender_views.begin(), linked_scenes.blender_views.end(),
                 [&](const BlenderLinks::View& view) { return view.scene == saved.scene; }))
-            blender_scene_states.push_back(editor::BlenderSceneState{saved.scene, saved.file});
-    blender_bound_names.clear();
-    for (const auto& [instance, scene] : blender_links.bound_instances()) {
-        const auto saved = std::find_if(blender_associations.begin(), blender_associations.end(),
+            linked_scenes.blender_scene_states.push_back(editor::BlenderSceneState{saved.scene, saved.file});
+    linked_scenes.blender_bound_names.clear();
+    for (const auto& [instance, scene] : linked_scenes.blender_links.bound_instances()) {
+        const auto saved = std::find_if(linked_scenes.blender_associations.begin(), linked_scenes.blender_associations.end(),
             [&](const BlenderAssociation& item) { return item.scene == scene; });
-        blender_bound_names.emplace_back(instance, saved == blender_associations.end() || saved->name.empty()
+        linked_scenes.blender_bound_names.emplace_back(instance, saved == linked_scenes.blender_associations.end() || saved->name.empty()
             ? std::string{"Untitled Scene"} : saved->name);
     }
-    publication_default_storage = default_publication_storage(project_path);
-    changed_library_assets = still_changed_library_sources(
-        director_asset_registry, changed_library_sources);
+    linked_scenes.publication_default_storage = default_publication_storage(project.project_path);
+    asset_state.changed_library_assets = still_changed_library_sources(
+        asset_state.director_asset_registry, asset_state.changed_library_sources);
     project_view = editor::EditorProjectState{
-        project_path, project_message,
-        project_explicitly_dirty ||
-            project_content_changed(saved_project_snapshot,
+        project.project_path, project.project_message,
+        project.project_explicitly_dirty ||
+            project_content_changed(project.saved_project_snapshot,
                                     scheduler.projected_document()),
-        project_generation, scene_link_details,scene_link_diagnostics,
-        publication_storage,publication_message,publication_waiting,
-        publication_activation > control_frame.value(),scene::publication::integer(publication_program_node,scene::publication::rollback) != 0,
+        project.project_generation, linked_scenes.scene_link_details,linked_scenes.scene_link_diagnostics,
+        linked_scenes.publication_storage,linked_scenes.publication_message,publication_waiting,
+        linked_scenes.publication_activation > control_frame.value(),scene::publication::integer(publication_program_node,scene::publication::rollback) != 0,
         blender_state ? std::span<const render::BlenderInstance>{blender_state->instances} : std::span<const render::BlenderInstance>{},
-        blender_preview_instance, blender_connection_error.empty() && blender_state ? std::string_view{blender_state->error} : std::string_view{blender_connection_error},
-        preview_link && preview_link->connected, blender_scene_states, blender_bound_names,
-        publication_default_storage,recent_project_paths,
-        changed_library_assets};
+        blender_preview_instance, linked_scenes.blender_connection_error.empty() && blender_state ? std::string_view{blender_state->error} : std::string_view{linked_scenes.blender_connection_error},
+        preview_link && preview_link->connected, linked_scenes.blender_scene_states, linked_scenes.blender_bound_names,
+        linked_scenes.publication_default_storage,project.recent_project_paths,
+        asset_state.changed_library_assets};
     // Offered once the start-up project is in place, so the answer applies
     // to the project the operator is looking at.
-    if (project_recovery.has_value() && !project_load_pending()) {
+    if (project.project_recovery.has_value() && !project_load_pending()) {
         project_view.recovery_available = true;
-        project_view.recovery_project = project_recovery->project_path;
-        project_view.recovery_saved_at = project_recovery->saved_at;
+        project_view.recovery_project = project.project_recovery->project_path;
+        project_view.recovery_saved_at = project.project_recovery->saved_at;
     }
 }
 
@@ -1366,21 +1366,21 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
     const auto &control_frame = tick.control_frame;
     auto &scene_frame = tick.scene_frame;
     auto &hardware_map = tick.hardware_map;
-    const ProjectAssetManifest &asset_manifest = editor_asset_manifest;
+    const ProjectAssetManifest &asset_manifest = asset_state.editor_asset_manifest;
     auto &timeline = inputs.timeline;
     auto &switcher_view = inputs.switcher_view;
     auto &output_nodes = inputs.output_nodes;
     auto &hardware_runtime = inputs.hardware_runtime;
     auto &renderer = inputs.renderer;
     auto &output_monitor = inputs.output_monitor;
-    if (lifecycle_controller) {
-        cluster_configuration_authored = true;
+    if (editor_ui.lifecycle_controller) {
+        cluster_state.cluster_configuration_authored = true;
         try {
-            lifecycle_controller->sync(hardware_map, asset_manifest,
-                                       project_generation);
-            output_nodes = lifecycle_controller->snapshot(&barrier);
+            editor_ui.lifecycle_controller->sync(hardware_map, asset_manifest,
+                                       project.project_generation);
+            output_nodes = editor_ui.lifecycle_controller->snapshot(&barrier);
             hardware_runtime =
-                lifecycle_controller->hardware_snapshot();
+                editor_ui.lifecycle_controller->hardware_snapshot();
         } catch (const std::bad_alloc &) {
             std::cerr << "could not build hardware runtime snapshot\n";
             return 1;
@@ -1412,13 +1412,13 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
             hardware_runtime.discovery;
         discovery.port = options.lifecycle_discovery_port;
         discovery.password_set =
-            preferences_view.active.render_node_password;
+            editor_ui.preferences_view.active.render_node_password;
         const net::ClusterDiscoverySnapshot found =
-            discovery_browser ? discovery_browser->snapshot()
+            editor_ui.discovery_browser ? editor_ui.discovery_browser->snapshot()
                               : net::ClusterDiscoverySnapshot{};
         if (!found.running) {
             const std::error_code reason =
-                found.error ? found.error : discovery_error;
+                found.error ? found.error : editor_ui.discovery_error;
             discovery.state =
                 topology::HardwareDiscoveryState::Unavailable;
             discovery.detail = reason ? reason.message()
@@ -1448,14 +1448,14 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
             }
         }
     }
-    if (processor_monitor) {
+    if (editor_ui.processor_monitor) {
         // The monitor's thread does every request; this is a comparison and
         // two copies under its lock.
         try {
-            processor_monitor->watch(devices::processor_targets(hardware_map));
-            hardware_runtime.processors = processor_monitor->processors();
+            editor_ui.processor_monitor->watch(devices::processor_targets(hardware_map));
+            hardware_runtime.processors = editor_ui.processor_monitor->processors();
             devices::ProcessorSearchState search =
-                processor_monitor->search_state();
+                editor_ui.processor_monitor->search_state();
             topology::HardwareDiscovery &discovery =
                 hardware_runtime.discovery;
             discovery.processor_search_available = true;
@@ -1466,7 +1466,7 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
             hardware_runtime.processors.clear();
         }
     }
-    configured_cluster_nodes = static_cast<core::u32>(
+    cluster_state.configured_cluster_nodes = static_cast<core::u32>(
         std::min<std::size_t>(output_nodes.size(),
                               std::numeric_limits<core::u32>::max()));
     // Asset adoption is reported, not enforced. Distributing media to
@@ -1475,22 +1475,22 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
     // Monitor rather than a hold on the switcher.
     // Only an answer counts: while the check for this manifest is still
     // out, what the Director holds is an assumption.
-    bool assets_adopted = asset_check.render_ready();
-    if (assets_adopted && lifecycle_controller) {
-        assets_adopted = lifecycle_controller->program_ready(
-            asset_manifest, hardware_map, project_generation, barrier);
+    bool assets_adopted = asset_state.asset_check.render_ready();
+    if (assets_adopted && editor_ui.lifecycle_controller) {
+        assets_adopted = editor_ui.lifecycle_controller->program_ready(
+            asset_manifest, hardware_map, project.project_generation, barrier);
     }
-    if (lifecycle_controller) {
-        director_sync.status =
-            lifecycle_controller->sync_snapshot(&barrier);
+    if (editor_ui.lifecycle_controller) {
+        cluster_state.director_sync.status =
+            editor_ui.lifecycle_controller->sync_snapshot(&barrier);
         // The Director's own clock, alongside the nodes'. It is not a
         // node row: nothing about it comes off the wire, and an
         // operator reading a wall of locked nodes has no other way to
         // learn that the cadence they are all locked to is this
         // machine's system clock.
-        director_sync.status.director_clock = director_clock;
-        director_node_tracking =
-            lifecycle_controller->tracking_snapshot(&barrier);
+        cluster_state.director_sync.status.director_clock = timing.director_clock;
+        cluster_state.director_node_tracking =
+            editor_ui.lifecycle_controller->tracking_snapshot(&barrier);
     }
     // The profile Program is drawn with: a published revision keeps the
     // renderer settings it was published with, so Preview's settings
@@ -1498,13 +1498,13 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
     // hold the very PUBLISH that would carry them to Program.
     renderer =
         scene_frame.id != scene::SceneId{} ? scene_frame.renderer_settings
-                                           : scene_model.renderer_settings();
-    director_renderer_lockstep =
+                                           : models.scene_model.renderer_settings();
+    cluster_state.director_renderer_lockstep =
         evaluate_renderer_lockstep(renderer, hardware_map);
-    director_sync.readiness =
+    cluster_state.director_sync.readiness =
         evaluate_sync_gate(
             assets_adopted,
-            director_renderer_lockstep.satisfied());
+            cluster_state.director_renderer_lockstep.satisfied());
     // The one condition that still holds a promotion, and only when
     // the project asked for it. A policy that makes no physical timing
     // claim, or that declares its failures Degraded, never blocks.
@@ -1542,8 +1542,8 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
         cluster.release_lag_frames;
     output_monitor.cluster.pacer_lag_frames = cluster.pacer_lag_frames;
     output_monitor.cluster.control_stalled = cluster.control_stalled;
-    output_monitor.cluster.asset_cohort = director_asset_cohort;
-    output_monitor.cluster.asset_waiting_node = asset_waiting_node;
+    output_monitor.cluster.asset_cohort = asset_state.director_asset_cohort;
+    output_monitor.cluster.asset_waiting_node = asset_state.asset_waiting_node;
     // An output that never opened outranks every other reason here. It is
     // upstream of all of them: a node with no presenters reports no renderer
     // and no assets, so the cohort and lockstep headlines below would both
@@ -1567,49 +1567,49 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
         failed_output != output_nodes.end()
         ? editor::output_node_deployment_label(*failed_output)
         : frames_failing ? std::string_view{"A NODE CANNOT DRAW ITS FRAMES"}
-        : director_asset_cohort.digest != 0 && !director_asset_cohort.visible
-            ? director_asset_cohort.some_visible
-                ? core::asset_commit_confirmation_expired(last_asset_commit_frame, control_frame.value())
+        : asset_state.director_asset_cohort.digest != 0 && !asset_state.director_asset_cohort.visible
+            ? asset_state.director_asset_cohort.some_visible
+                ? core::asset_commit_confirmation_expired(asset_state.last_asset_commit_frame, control_frame.value())
                     ? "ASSET COMMIT MISSED - RETRY PENDING"
-                    : last_asset_commit_frame > control_frame.value()
+                    : asset_state.last_asset_commit_frame > control_frame.value()
                         ? "ASSET COMMIT RETRY SCHEDULED"
                         : "ASSET COMMIT AWAITING CONFIRMATION"
-            : director_asset_cohort.can_commit() ? "ASSET COHORT READY - COMMIT PENDING" : "ASSET COHORT LOADING"
-            : server::renderer_lockstep_headline(director_renderer_lockstep.code);
+            : asset_state.director_asset_cohort.can_commit() ? "ASSET COHORT READY - COMMIT PENDING" : "ASSET COHORT LOADING"
+            : server::renderer_lockstep_headline(cluster_state.director_renderer_lockstep.code);
     output_monitor.cluster.renderer_active =
-        director_renderer_lockstep.code !=
+        cluster_state.director_renderer_lockstep.code !=
         server::RendererLockstepCode::Inactive;
     output_monitor.cluster.renderer_satisfied =
-        director_renderer_lockstep.satisfied();
+        cluster_state.director_renderer_lockstep.satisfied();
     output_monitor.cluster.renderer_fallback =
-        director_renderer_lockstep.code ==
+        cluster_state.director_renderer_lockstep.code ==
             server::RendererLockstepCode::Ready &&
-        director_renderer_lockstep.requested ==
+        cluster_state.director_renderer_lockstep.requested ==
             net::RuntimeRendererBackend::Advanced &&
-        director_renderer_lockstep.selected ==
+        cluster_state.director_renderer_lockstep.selected ==
             net::RuntimeRendererBackend::Basic;
     output_monitor.cluster.renderer_selected_advanced =
-        director_renderer_lockstep.selected ==
+        cluster_state.director_renderer_lockstep.selected ==
         net::RuntimeRendererBackend::Advanced;
     output_monitor.cluster.renderer_failure_local =
-        director_renderer_lockstep.local_failure;
+        cluster_state.director_renderer_lockstep.local_failure;
     output_monitor.cluster.renderer_failure_node =
-        director_renderer_lockstep.failing_node;
-    const bool memory_short = director_renderer_lockstep.code ==
+        cluster_state.director_renderer_lockstep.failing_node;
+    const bool memory_short = cluster_state.director_renderer_lockstep.code ==
         server::RendererLockstepCode::VideoMemoryShort;
     output_monitor.cluster.renderer_memory_needed =
-        memory_short ? director_renderer_lockstep.video_memory_needed : 0U;
+        memory_short ? cluster_state.director_renderer_lockstep.video_memory_needed : 0U;
     output_monitor.cluster.renderer_memory_free =
-        memory_short ? director_renderer_lockstep.video_memory_free : 0U;
+        memory_short ? cluster_state.director_renderer_lockstep.video_memory_free : 0U;
     output_monitor.cluster.preview_memory_needed =
-        director_renderer_lockstep.preview_memory_needed;
+        cluster_state.director_renderer_lockstep.preview_memory_needed;
     output_monitor.cluster.preview_memory_free =
-        director_renderer_lockstep.preview_memory_free;
+        cluster_state.director_renderer_lockstep.preview_memory_free;
     output_monitor.cluster.conformance_active = renderer.backend == scene::RendererBackend::Advanced;
-    output_monitor.cluster.conformance = observed_local_renderer.conformance;
-    output_monitor.cluster.frame_timing = observed_local_renderer.timing;
+    output_monitor.cluster.conformance = cluster_state.observed_local_renderer.conformance;
+    output_monitor.cluster.frame_timing = cluster_state.observed_local_renderer.timing;
     output_monitor.cluster.frame_budget_us = renderer.frame_budget_us;
-    output_monitor.cluster.conformance_difference = director_renderer_lockstep.conformance_difference;
+    output_monitor.cluster.conformance_difference = cluster_state.director_renderer_lockstep.conformance_difference;
     output_monitor.cluster.heartbeat_timeouts =
         cluster.sessions.heartbeat_timeouts;
     output_monitor.cluster.session_failures =
@@ -1623,34 +1623,34 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
     output_monitor.cluster.diagnostics_recording =
         cluster.diagnostics_recording;
     output_monitor.cluster.control_unsecured =
-        !preferences_view.active.render_node_password;
+        !editor_ui.preferences_view.active.render_node_password;
     output_monitor.cluster.external_time_sync_verified =
         cluster.external_time_sync_verified;
     output_monitor.cluster.hardware_frame_lock_verified =
         cluster.hardware_frame_lock_verified;
     output_monitor.cluster.sync_mode =
-        sync::sync_mode_name(director_sync.policy.mode);
+        sync::sync_mode_name(cluster_state.director_sync.policy.mode);
     // The timing line reports the timing fact. An unrelated hold -
     // assets not adopted, a node still catching up - has its own
     // indicators and must not be dressed up as a raster problem.
     output_monitor.cluster.sync_headline =
-        director_sync.readiness.physical_headline();
+        cluster_state.director_sync.readiness.physical_headline();
     output_monitor.cluster.sync_required =
-        director_sync.policy.requires_physical_sync();
+        cluster_state.director_sync.policy.requires_physical_sync();
     output_monitor.cluster.sync_satisfied =
-        director_sync.readiness.satisfied;
+        cluster_state.director_sync.readiness.satisfied;
     output_monitor.cluster.sync_degraded =
-        director_sync.readiness.degraded;
-    output_monitor.cluster.sync_groups = director_sync.readiness.groups;
+        cluster_state.director_sync.readiness.degraded;
+    output_monitor.cluster.sync_groups = cluster_state.director_sync.readiness.groups;
     output_monitor.cluster.sync_locked_outputs =
-        director_sync.readiness.locked_outputs;
+        cluster_state.director_sync.readiness.locked_outputs;
     output_monitor.cluster.sync_expected_outputs =
-        director_sync.readiness.expected_outputs;
+        cluster_state.director_sync.readiness.expected_outputs;
     output_monitor.cluster.barrier_joined_outputs =
-        director_sync.readiness.barrier_joined_outputs;
+        cluster_state.director_sync.readiness.barrier_joined_outputs;
     output_monitor.cluster.sync_configuration_issues =
         static_cast<core::u32>(
-            director_sync.topology.diagnostics.size());
+            cluster_state.director_sync.topology.diagnostics.size());
     for (auto& row : output_nodes) {
         net::RuntimeRendererReadiness report{};
         if (barrier.runtime_renderer_readiness(row.node_index, report)) {
@@ -1658,8 +1658,8 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
             row.frame_timing = report.timing;
         }
     }
-    apply_node_sync_rows(output_nodes, director_sync.policy,
-                         director_sync.topology, director_sync.status);
+    apply_node_sync_rows(output_nodes, cluster_state.director_sync.policy,
+                         cluster_state.director_sync.topology, cluster_state.director_sync.status);
     return std::nullopt;
 }
 
@@ -1695,9 +1695,9 @@ void DirectorShowLoop::project_stage_settings(DirectorTick &tick,
         // the authored value would call the environment Ready while
         // nothing was using it.
         const bool advanced_running =
-            observed_local_renderer.selected
+            cluster_state.observed_local_renderer.selected
                 == net::RuntimeRendererBackend::Advanced
-            && observed_local_renderer.satisfied;
+            && cluster_state.observed_local_renderer.satisfied;
         if (!advanced_running) {
             environment_status =
                 editor::EnvironmentStatus::BackendUnsupported;
@@ -1714,13 +1714,13 @@ void DirectorShowLoop::project_stage_settings(DirectorTick &tick,
         }
     }
     project_settings_view = editor::ProjectSettingsState{
-        scene_model.effect_settings(),
-        scene_model.renderer_settings(),
+        models.scene_model.effect_settings(),
+        models.scene_model.renderer_settings(),
         // The lighting environment and the stage node that owns it.
         // Inspector edits start from authored values. Using the
         // evaluated frame here would bake animated values back into
         // the base whenever an unrelated environment field changed.
-        scene_model.environment(stage_scene_frame.id),
+        models.scene_model.environment(stage_scene_frame.id),
         // The stage node of the scene this dialog is reading from.
         //
         // A scene's id *is* its stage node's id, so this addresses the
@@ -1731,7 +1731,7 @@ void DirectorShowLoop::project_stage_settings(DirectorTick &tick,
         // dialog never reads, and the field would silently revert.
         stage_scene_frame.id,
         environment_status,
-        scene_model.effect_settings_node(),
+        models.scene_model.effect_settings_node(),
         stage_scene_frame.camera.lens_profile,
         stage_scene_frame.camera_source};
     project_settings_view.program_renderer_differs =
@@ -1739,15 +1739,15 @@ void DirectorShowLoop::project_stage_settings(DirectorTick &tick,
         !scene::publication::text(scheduler.sealed_document().get(scene_frame.id),
                                   scene::publication::revision).empty() &&
         scene::renderer_settings_digest(scene_frame.renderer_settings) !=
-            scene::renderer_settings_digest(scene_model.renderer_settings());
+            scene::renderer_settings_digest(models.scene_model.renderer_settings());
 }
 
 PhaseExit DirectorShowLoop::observe_library_thumbnails(EditorViewInputs &inputs) {
     const auto &project_view = inputs.project_view;
     auto &thumbnail_observations = inputs.thumbnail_observations;
-    assets::AssetRegistry &asset_registry = director_asset_registry;
-    if (thumbnail_service) {
-        editor->reset_library_thumbnail_textures(
+    assets::AssetRegistry &asset_registry = asset_state.director_asset_registry;
+    if (editor_ui.thumbnail_service) {
+        editor_ui.editor->reset_library_thumbnail_textures(
             project_view.generation);
         const assets::DerivativeProfile *const profile =
             assets::derivative_profile(
@@ -1776,9 +1776,9 @@ PhaseExit DirectorShowLoop::observe_library_thumbnails(EditorViewInputs &inputs)
                     editor::LibraryThumbnailState state =
                         editor::LibraryThumbnailState::Placeholder;
                     const rhi::Texture *texture =
-                        editor->library_thumbnail_texture(key);
+                        editor_ui.editor->library_thumbnail_texture(key);
                     if (const auto snapshot =
-                            thumbnail_service->snapshot(key);
+                            editor_ui.thumbnail_service->snapshot(key);
                         snapshot.has_value()) {
                         switch (snapshot->state) {
                         case assets::DerivativeState::Queued:
@@ -1794,20 +1794,20 @@ PhaseExit DirectorShowLoop::observe_library_thumbnails(EditorViewInputs &inputs)
                                 editor::LibraryThumbnailState::Ready;
                             if (texture == nullptr &&
                                 std::find(
-                                    retained_thumbnail_keys.begin(),
-                                    retained_thumbnail_keys.end(),
+                                    editor_ui.retained_thumbnail_keys.begin(),
+                                    editor_ui.retained_thumbnail_keys.end(),
                                     key) !=
-                                    retained_thumbnail_keys.end()) {
+                                    editor_ui.retained_thumbnail_keys.end()) {
                                 auto loaded =
-                                    thumbnail_service->load(key);
+                                    editor_ui.thumbnail_service->load(key);
                                 if (loaded) {
                                     assets::DerivativeCacheLoad data =
                                         std::move(loaded).value();
-                                    if (editor
+                                    if (editor_ui.editor
                                             ->upload_library_thumbnail(
                                                 key, data.payload)) {
                                         texture =
-                                            editor
+                                            editor_ui.editor
                                                 ->library_thumbnail_texture(
                                                     key);
                                     } else {
@@ -1876,12 +1876,12 @@ void DirectorShowLoop::observe_timeline_playback(DirectorTick &tick,
             }
             const core::u32 document_frame = scene::clip_source_frame(
                 *clip, rate, tick.stage_show_frame.value());
-            timeline_decode_sources[clip->node] = TimelineDecodeSource{
+            editor_ui.timeline_decode_sources[clip->node] = TimelineDecodeSource{
                 clip->source, instance.source,
                 static_cast<core::i64>(instance.frame_index) -
                     static_cast<core::i64>(document_frame)};
         }
-        std::erase_if(timeline_decode_sources, [&](const auto &entry) {
+        std::erase_if(editor_ui.timeline_decode_sources, [&](const auto &entry) {
             const auto clip = std::find_if(
                 stage_clips.begin(), stage_clips.end(),
                 [&](const scene::ClipPlacement &candidate) noexcept {
@@ -1940,9 +1940,9 @@ void DirectorShowLoop::observe_timeline_playback(DirectorTick &tick,
                     continue;
                 }
             }
-            const auto decoded = timeline_decode_sources.find(clip.node);
+            const auto decoded = editor_ui.timeline_decode_sources.find(clip.node);
             Candidate candidate{&clip, clip.source, 0};
-            if (decoded != timeline_decode_sources.end()) {
+            if (decoded != editor_ui.timeline_decode_sources.end()) {
                 candidate.source = decoded->second.decode_source;
                 candidate.offset = decoded->second.offset;
             }
@@ -1956,21 +1956,21 @@ void DirectorShowLoop::observe_timeline_playback(DirectorTick &tick,
         // frame old, which is all the bar can claim anyway.
         std::vector<render::MediaReadyFrames> ready;
         if (render::media_decode_ready_frames(sources, ready)) {
-            timeline_ready_sources = std::move(sources);
-            timeline_ready_frames = std::move(ready);
+            editor_ui.timeline_ready_sources = std::move(sources);
+            editor_ui.timeline_ready_frames = std::move(ready);
         }
         std::vector<BufferedClip> videos;
         videos.reserve(candidates.size());
         for (const Candidate &candidate : candidates) {
             const auto found =
-                std::find(timeline_ready_sources.begin(),
-                          timeline_ready_sources.end(), candidate.source);
-            if (found == timeline_ready_sources.end()) {
+                std::find(editor_ui.timeline_ready_sources.begin(),
+                          editor_ui.timeline_ready_sources.end(), candidate.source);
+            if (found == editor_ui.timeline_ready_sources.end()) {
                 continue;
             }
             const render::MediaReadyFrames &frames =
-                timeline_ready_frames[static_cast<std::size_t>(
-                    found - timeline_ready_sources.begin())];
+                editor_ui.timeline_ready_frames[static_cast<std::size_t>(
+                    found - editor_ui.timeline_ready_sources.begin())];
             if (!frames.video) {
                 continue;
             }
@@ -2006,8 +2006,8 @@ void DirectorShowLoop::observe_timeline_playback(DirectorTick &tick,
             if (shown != live.end()) {
                 timeline.node_playheads.push_back(editor::TimelineNodePlayhead{
                     shown->node_index,
-                    lifecycle_controller
-                        ? lifecycle_controller->node_name(shown->node_index)
+                    editor_ui.lifecycle_controller
+                        ? editor_ui.lifecycle_controller->node_name(shown->node_index)
                         : std::string{},
                     shown->playhead.show_frame,
                     shown->playhead.latency_frames});
@@ -2023,9 +2023,9 @@ PhaseExit DirectorShowLoop::observe_timeline_filmstrips(
     const auto &stage_clips = inputs.stage_clips;
     const auto &project_view = inputs.project_view;
     auto &filmstrip_observations = inputs.filmstrip_observations;
-    assets::AssetRegistry &asset_registry = director_asset_registry;
-    if (thumbnail_service) {
-        editor->reset_timeline_filmstrip_textures(
+    assets::AssetRegistry &asset_registry = asset_state.director_asset_registry;
+    if (editor_ui.thumbnail_service) {
+        editor_ui.editor->reset_timeline_filmstrip_textures(
             project_view.generation);
         const assets::DerivativeProfile *const profile =
             assets::derivative_profile(
@@ -2069,23 +2069,23 @@ PhaseExit DirectorShowLoop::observe_timeline_filmstrips(
                     assets::DerivativeState state =
                         assets::DerivativeState::Missing;
                     const rhi::Texture *texture =
-                        editor->timeline_filmstrip_texture(key);
+                        editor_ui.editor->timeline_filmstrip_texture(key);
                     if (const auto snapshot =
-                            thumbnail_service->snapshot(key);
+                            editor_ui.thumbnail_service->snapshot(key);
                         snapshot.has_value()) {
                         state = snapshot->state;
                         if (state == assets::DerivativeState::Ready &&
                             texture == nullptr &&
-                            std::find(retained_filmstrip_keys.begin(),
-                                      retained_filmstrip_keys.end(),
+                            std::find(editor_ui.retained_filmstrip_keys.begin(),
+                                      editor_ui.retained_filmstrip_keys.end(),
                                       key) !=
-                                retained_filmstrip_keys.end()) {
-                            auto loaded = thumbnail_service->load(key);
+                                editor_ui.retained_filmstrip_keys.end()) {
+                            auto loaded = editor_ui.thumbnail_service->load(key);
                             if (loaded &&
-                                editor->upload_timeline_filmstrip(
+                                editor_ui.editor->upload_timeline_filmstrip(
                                     key, loaded.value().payload)) {
                                 texture =
-                                    editor->timeline_filmstrip_texture(
+                                    editor_ui.editor->timeline_filmstrip_texture(
                                         key);
                             } else {
                                 state = assets::DerivativeState::Failed;
@@ -2108,47 +2108,47 @@ PhaseExit DirectorShowLoop::observe_timeline_filmstrips(
 
 void DirectorShowLoop::project_asset_viewer(EditorViewInputs &inputs) {
     editor::AssetViewerInput &viewer = inputs.asset_viewer;
-    if (plateset_viewed.has_value() && plateset_motion != nullptr) {
-        viewer.plateset = *plateset_viewed;
-        viewer.plateset_analysis = plateset_motion->view(*plateset_viewed);
+    if (editor_ui.plateset_viewed.has_value() && editor_ui.plateset_motion != nullptr) {
+        viewer.plateset = *editor_ui.plateset_viewed;
+        viewer.plateset_analysis = editor_ui.plateset_motion->view(*editor_ui.plateset_viewed);
     }
-    if (!asset_viewer_request.has_value() ||
-        !asset_viewer_frame.has_value()) {
+    if (!editor_ui.asset_viewer_request.has_value() ||
+        !editor_ui.asset_viewer_frame.has_value()) {
         return;
     }
-    viewer.scene = &*asset_viewer_frame;
-    viewer.shown = *asset_viewer_request;
-    viewer.rendition = asset_viewer_rendition;
+    viewer.scene = &*editor_ui.asset_viewer_frame;
+    viewer.shown = *editor_ui.asset_viewer_request;
+    viewer.rendition = editor_ui.asset_viewer_rendition;
     // The asset's filmstrip, loaded onto the editor's device once it is
     // ready and the editor is retaining it, as a Timeline clip's is.
     const assets::Asset *const asset =
-        director_asset_registry.asset(asset_viewer_request->asset);
+        asset_state.director_asset_registry.asset(editor_ui.asset_viewer_request->asset);
     const auto *const media =
         asset != nullptr ? std::get_if<assets::MediaAsset>(asset) : nullptr;
     const assets::DerivativeProfile *const profile =
         assets::derivative_profile(
             assets::DerivativeProfileId::Filmstrip8x160x90Srgb);
-    if (!thumbnail_service || media == nullptr ||
+    if (!editor_ui.thumbnail_service || media == nullptr ||
         !media->fingerprint.has_value() || profile == nullptr) {
         return;
     }
     editor::AssetViewerFilmstrip filmstrip{};
     filmstrip.key =
         assets::make_derivative_key(media->id, *media->fingerprint, *profile);
-    filmstrip.texture = editor->timeline_filmstrip_texture(filmstrip.key);
-    if (const auto snapshot = thumbnail_service->snapshot(filmstrip.key);
+    filmstrip.texture = editor_ui.editor->timeline_filmstrip_texture(filmstrip.key);
+    if (const auto snapshot = editor_ui.thumbnail_service->snapshot(filmstrip.key);
         snapshot.has_value()) {
         filmstrip.state = snapshot->state;
         if (filmstrip.state == assets::DerivativeState::Ready &&
             filmstrip.texture == nullptr &&
-            std::find(retained_filmstrip_keys.begin(),
-                      retained_filmstrip_keys.end(),
-                      filmstrip.key) != retained_filmstrip_keys.end()) {
-            auto loaded = thumbnail_service->load(filmstrip.key);
-            if (loaded && editor->upload_timeline_filmstrip(
+            std::find(editor_ui.retained_filmstrip_keys.begin(),
+                      editor_ui.retained_filmstrip_keys.end(),
+                      filmstrip.key) != editor_ui.retained_filmstrip_keys.end()) {
+            auto loaded = editor_ui.thumbnail_service->load(filmstrip.key);
+            if (loaded && editor_ui.editor->upload_timeline_filmstrip(
                               filmstrip.key, loaded.value().payload)) {
                 filmstrip.texture =
-                    editor->timeline_filmstrip_texture(filmstrip.key);
+                    editor_ui.editor->timeline_filmstrip_texture(filmstrip.key);
             } else {
                 filmstrip.state = assets::DerivativeState::Failed;
             }
@@ -2160,21 +2160,21 @@ void DirectorShowLoop::project_asset_viewer(EditorViewInputs &inputs) {
 PhaseExit DirectorShowLoop::project_output_media(DirectorTick &tick) {
     const auto &now = tick.now;
     auto &hardware_map = tick.hardware_map;
-    const ProjectAssetManifest &asset_manifest = editor_asset_manifest;
-    assets::AssetRegistry &asset_registry = director_asset_registry;
-    if (now >= next_output_media_projection) {
+    const ProjectAssetManifest &asset_manifest = asset_state.editor_asset_manifest;
+    assets::AssetRegistry &asset_registry = asset_state.director_asset_registry;
+    if (now >= editor_ui.next_output_media_projection) {
         try {
             project_output_node_media_runtime(
                 asset_registry, asset_manifest.digest, hardware_map,
-                barrier, library_proxy_runtime);
+                barrier, editor_ui.library_proxy_runtime);
             // Beside what the output nodes report: the editor's own proxy
             // of each asset, made here for Stage, Program and the Asset
             // Viewer.
-            if (director_proxy_generator != nullptr) {
+            if (presentation.director_proxy_generator != nullptr) {
                 for (editor::LibraryProxyRuntimeObservation &observation :
-                     library_proxy_runtime) {
+                     editor_ui.library_proxy_runtime) {
                     const auto status =
-                        director_proxy_generator->status_for(
+                        presentation.director_proxy_generator->status_for(
                             observation.asset);
                     if (!status.has_value()) {
                         continue;
@@ -2195,7 +2195,7 @@ PhaseExit DirectorShowLoop::project_output_media(DirectorTick &tick) {
                          "observations\n";
             return 1;
         }
-        next_output_media_projection =
+        editor_ui.next_output_media_projection =
             now + library_proxy_retry_interval;
     }
     return std::nullopt;
@@ -2207,7 +2207,7 @@ PhaseExit DirectorShowLoop::apply_editor_services(
     if (editor_frame.renderer_readiness.has_value()) {
         const render::RendererReadiness &observed =
             *editor_frame.renderer_readiness;
-        observed_local_renderer = net::RuntimeRendererReadiness{
+        cluster_state.observed_local_renderer = net::RuntimeRendererReadiness{
             scene::renderer_settings_digest(renderer),
             runtime_renderer_state(observed.code),
             runtime_renderer_backend(observed.requested),
@@ -2225,17 +2225,17 @@ PhaseExit DirectorShowLoop::apply_editor_services(
         };
     }
     if (editor_frame.check_render_conformance) {
-        ++conformance_request;
-        barrier.request_render_conformance(conformance_request);
-        observed_local_renderer.conformance.state = core::ConformanceState::Unknown;
-        std::cout << "render conformance requested: " << conformance_request << '\n';
+        ++cluster_state.conformance_request;
+        barrier.request_render_conformance(cluster_state.conformance_request);
+        cluster_state.observed_local_renderer.conformance.state = core::ConformanceState::Unknown;
+        std::cout << "render conformance requested: " << cluster_state.conformance_request << '\n';
     }
     if (editor_frame.save_workspace_layout.has_value() &&
-        workspace_layout_file.has_value()) {
+        editor_ui.workspace_layout_file.has_value()) {
         const auto saved_layout = [&] {
             const AuthorityGate::Away filing{authority_gate};
             return persist::save_workspace_layout(
-                *workspace_layout_file, *editor_frame.save_workspace_layout);
+                *editor_ui.workspace_layout_file, *editor_frame.save_workspace_layout);
         }();
         if (!saved_layout) {
             std::cerr
@@ -2251,9 +2251,9 @@ PhaseExit DirectorShowLoop::apply_editor_services(
         }
     }
     if (editor_frame.close_semantic_coalescing) {
-        editor_coalescing_policy.close();
+        requests.editor_coalescing_policy.close();
         scheduler.end_coalescing();
-        pending_editor_coalescing_close = true;
+        requests.pending_editor_coalescing_close = true;
     }
     if (editor_frame.semantic_coalescing.has_value()) {
         const editor::SemanticCoalescingRequest &request =
@@ -2265,7 +2265,7 @@ PhaseExit DirectorShowLoop::apply_editor_services(
                                request.key.direction,
                                request.key.modifiers}};
         try {
-            EditCoalescingPlan plan = editor_coalescing_policy.observe(
+            EditCoalescingPlan plan = requests.editor_coalescing_policy.observe(
                 identity, cmd::TransactionId{request.gesture},
                 Clock::now());
             if (plan.action == EditCoalescingAction::Begin) {
@@ -2274,11 +2274,11 @@ PhaseExit DirectorShowLoop::apply_editor_services(
                 // no-op.
                 scheduler.end_coalescing();
             }
-            pending_editor_coalescing.insert_or_assign(request.gesture,
+            requests.pending_editor_coalescing.insert_or_assign(request.gesture,
                                                        std::move(plan));
             // A same-frame semantic repeat follows (rather than
             // precedes) any focus/pointer boundary reported with it.
-            pending_editor_coalescing_close = false;
+            requests.pending_editor_coalescing_close = false;
         } catch (const std::bad_alloc &) {
             std::cerr << "could not queue numeric edit coalescing\n";
             return 1;
@@ -2289,8 +2289,8 @@ PhaseExit DirectorShowLoop::apply_editor_services(
 
 PhaseExit DirectorShowLoop::request_library_thumbnails(
     editor::EditorFrame &editor_frame) {
-    assets::AssetRegistry &asset_registry = director_asset_registry;
-    if (thumbnail_service) {
+    assets::AssetRegistry &asset_registry = asset_state.director_asset_registry;
+    if (editor_ui.thumbnail_service) {
         for (const editor::LibraryThumbnailRequestIntent &request :
              editor_frame.thumbnail_requests) {
             const assets::Asset *const asset =
@@ -2317,7 +2317,7 @@ PhaseExit DirectorShowLoop::request_library_thumbnails(
                     ? server::ThumbnailRequestPriority::Visible
                     : server::ThumbnailRequestPriority::Prefetch;
             const auto scheduled =
-                thumbnail_service->request(*media, priority);
+                editor_ui.thumbnail_service->request(*media, priority);
             if (!scheduled) {
                 std::cerr
                     << "could not request Library thumbnail for "
@@ -2349,7 +2349,7 @@ PhaseExit DirectorShowLoop::request_library_thumbnails(
                                             *profile) != request.key) {
                 continue;
             }
-            const auto scheduled = thumbnail_service->request_model(
+            const auto scheduled = editor_ui.thumbnail_service->request_model(
                 *model,
                 request.priority ==
                         editor::LibraryThumbnailRequestPriority::Visible
@@ -2362,19 +2362,19 @@ PhaseExit DirectorShowLoop::request_library_thumbnails(
                           << ")\n";
             }
         }
-        if (const core::u32 room = editor->model_thumbnail_room();
+        if (const core::u32 room = editor_ui.editor->model_thumbnail_room();
             room != 0U) {
             for (server::ModelThumbnailRender &render :
-                 thumbnail_service->take_model_renders(room)) {
-                if (!editor->queue_model_thumbnail(render.key,
+                 editor_ui.thumbnail_service->take_model_renders(room)) {
+                if (!editor_ui.editor->queue_model_thumbnail(render.key,
                                                    std::move(render.source))) {
-                    thumbnail_service->complete_model_render(render.key, {});
+                    editor_ui.thumbnail_service->complete_model_render(render.key, {});
                 }
             }
         }
         for (editor::RenderedModelThumbnail &drawn :
-             editor->take_model_thumbnails()) {
-            thumbnail_service->complete_model_render(drawn.key,
+             editor_ui.editor->take_model_thumbnails()) {
+            editor_ui.thumbnail_service->complete_model_render(drawn.key,
                                                      std::move(drawn.rgba));
         }
         for (const editor::TimelineFilmstripRequestIntent &request :
@@ -2404,7 +2404,7 @@ PhaseExit DirectorShowLoop::request_library_thumbnails(
                     ? server::ThumbnailRequestPriority::Visible
                     : server::ThumbnailRequestPriority::Prefetch;
             const auto scheduled =
-                thumbnail_service->request_filmstrip(*media, priority);
+                editor_ui.thumbnail_service->request_filmstrip(*media, priority);
             if (!scheduled) {
                 std::cerr
                     << "could not request Timeline filmstrip for "
@@ -2415,40 +2415,40 @@ PhaseExit DirectorShowLoop::request_library_thumbnails(
         }
         if (editor_frame.thumbnail_retain.has_value()) {
             try {
-                retained_thumbnail_keys =
+                editor_ui.retained_thumbnail_keys =
                     editor_frame.thumbnail_retain->keys;
             } catch (const std::bad_alloc &) {
                 std::cerr
                     << "could not retain Library thumbnail keys\n";
                 return 1;
             }
-            editor->retain_library_thumbnail_textures(
-                retained_thumbnail_keys);
+            editor_ui.editor->retain_library_thumbnail_textures(
+                editor_ui.retained_thumbnail_keys);
         }
         if (editor_frame.filmstrip_retain.has_value()) {
             try {
-                retained_filmstrip_keys =
+                editor_ui.retained_filmstrip_keys =
                     editor_frame.filmstrip_retain->keys;
             } catch (const std::bad_alloc &) {
                 std::cerr
                     << "could not retain Timeline filmstrip keys\n";
                 return 1;
             }
-            editor->retain_timeline_filmstrip_textures(
-                retained_filmstrip_keys);
+            editor_ui.editor->retain_timeline_filmstrip_textures(
+                editor_ui.retained_filmstrip_keys);
         }
         try {
             std::vector<assets::DerivativeKey> retained_derivatives =
-                retained_thumbnail_keys;
+                editor_ui.retained_thumbnail_keys;
             for (const assets::DerivativeKey &key :
-                 retained_filmstrip_keys) {
+                 editor_ui.retained_filmstrip_keys) {
                 if (std::find(retained_derivatives.begin(),
                               retained_derivatives.end(),
                               key) == retained_derivatives.end()) {
                     retained_derivatives.push_back(key);
                 }
             }
-            thumbnail_service->retain(retained_derivatives);
+            editor_ui.thumbnail_service->retain(retained_derivatives);
         } catch (const std::bad_alloc &) {
             std::cerr << "could not retain thumbnail derivative keys\n";
             return 1;
@@ -2481,7 +2481,7 @@ PhaseExit DirectorShowLoop::apply_preferences_request(
             editor_frame.render_node_password.has_value();
         next.lifecycle_password_key =
             !password_changed
-                ? stored_password_key
+                ? editor_ui.stored_password_key
                 : (editor_frame.render_node_password->empty()
                        ? std::string{}
                        : net::lifecycle_key_from_password(
@@ -2512,41 +2512,41 @@ PhaseExit DirectorShowLoop::apply_preferences_request(
         if (!valid_proxy_cache_preference(
                 next.proxy_cache_directory,
                 next.proxy_cache_next_to_source)) {
-            preferences_view.message =
+            editor_ui.preferences_view.message =
                 "PROXY CACHE FOLDER MUST BE AN ABSOLUTE FOLDER";
         } else if (!next.valid_tuning()) {
-            preferences_view.message =
+            editor_ui.preferences_view.message =
                 "PLAYBACK SETTINGS ARE OUTSIDE SUPPORTED LIMITS";
         } else if (options.preferences_file.empty()) {
-            preferences_view.message =
+            editor_ui.preferences_view.message =
                 "NO PER-USER SETTINGS LOCATION ON THIS MACHINE";
         } else if (auto saved = persist::save_preferences(
                        options.preferences_file, next)) {
             // The panel keeps editing the stored record, so adopt it
             // immediately; the running process keeps its own values
             // until it is restarted, which the panel already says.
-            preferences_view.stored = wanted;
-            preferences_view.message = "SAVED - APPLIES AT NEXT LAUNCH";
-            stored_password_key = next.lifecycle_password_key;
+            editor_ui.preferences_view.stored = wanted;
+            editor_ui.preferences_view.message = "SAVED - APPLIES AT NEXT LAUNCH";
+            editor_ui.stored_password_key = next.lifecycle_password_key;
             // The password is the one setting that applies at once:
             // every render machine is asked again with the new key.
             // A password given on the command line keeps this run.
             if (password_changed &&
                 !options.lifecycle_password_from_command_line &&
-                lifecycle_controller) {
+                editor_ui.lifecycle_controller) {
                 const std::string key =
                     next.lifecycle_password_key.empty()
                         ? net::lifecycle_key_from_password({})
                         : next.lifecycle_password_key;
-                lifecycle_controller->set_shared_secret(key);
-                preferences_view.active.render_node_password =
+                editor_ui.lifecycle_controller->set_shared_secret(key);
+                editor_ui.preferences_view.active.render_node_password =
                     !next.lifecycle_password_key.empty();
-                preferences_view.message =
+                editor_ui.preferences_view.message =
                     "SAVED - RENDER NODE PASSWORD APPLIED NOW; OTHER "
                     "CHANGES APPLY AT NEXT LAUNCH";
             }
         } else {
-            preferences_view.message = "COULD NOT SAVE PREFERENCES";
+            editor_ui.preferences_view.message = "COULD NOT SAVE PREFERENCES";
             std::cerr << "could not save preferences (code "
                       << static_cast<unsigned>(saved.error().code)
                       << ')';
@@ -2562,25 +2562,25 @@ PhaseExit DirectorShowLoop::apply_preferences_request(
 
 PhaseExit DirectorShowLoop::apply_proxy_cache_clear(
     editor::EditorFrame &editor_frame) {
-    assets::AssetRegistry &asset_registry = director_asset_registry;
+    assets::AssetRegistry &asset_registry = asset_state.director_asset_registry;
     if (editor_frame.clear_proxy_cache) {
         // Stop the only writer and join any materialization read before
         // removing service-owned cache children. The long-lived
         // playback handle reconciles its index on the next inspect.
-        director_proxy_generator.reset();
-        director_proxy_playback.reset();
+        presentation.director_proxy_generator.reset();
+        presentation.director_proxy_playback.reset();
         const ProxyCacheClearResult cleared =
             clear_proxy_cache(options, asset_registry);
         if (cleared) {
-            preferences_view.message = "PROXY CACHE CLEARED";
+            editor_ui.preferences_view.message = "PROXY CACHE CLEARED";
             if (cleared.roots_cleared > 1U) {
-                preferences_view.message += " - ";
-                preferences_view.message +=
+                editor_ui.preferences_view.message += " - ";
+                editor_ui.preferences_view.message +=
                     std::to_string(cleared.roots_cleared);
-                preferences_view.message += " LOCATIONS";
+                editor_ui.preferences_view.message += " LOCATIONS";
             }
         } else {
-            preferences_view.message = "COULD NOT CLEAR PROXY CACHE";
+            editor_ui.preferences_view.message = "COULD NOT CLEAR PROXY CACHE";
             std::cerr << "could not clear proxy cache: "
                       << cleared.error.message() << '\n';
         }
@@ -2588,17 +2588,17 @@ PhaseExit DirectorShowLoop::apply_proxy_cache_clear(
         auto generation_artifacts =
             open_proxy_playback_artifacts(options, "proxy generator");
         if (generation_artifacts != nullptr) {
-            director_proxy_generator =
+            presentation.director_proxy_generator =
                 std::make_unique<ProxyGenerationWorker>(
                     std::move(generation_artifacts));
             for (const assets::Asset &entry :
-                 director_playback_asset_registry.assets) {
+                 asset_state.director_playback_asset_registry.assets) {
                 const auto *const media =
                     std::get_if<assets::MediaAsset>(&entry);
                 if (media != nullptr &&
                     media->requested_proxy_profile ==
                         assets::DerivativeProfileId::Proxy720pCfrH264) {
-                    director_proxy_generator->request(*media);
+                    presentation.director_proxy_generator->request(*media);
                 }
             }
         }
@@ -2612,11 +2612,11 @@ void DirectorShowLoop::refresh_history_state() {
     const auto refresh = [&](cmd::UndoContextId context,
                              editor::HistoryContextState &state) {
         if (scheduler.history_revision(context) != state.revision) {
-            state = history_descriptions.describe(scheduler, context);
+            state = editor_ui.history_descriptions.describe(scheduler, context);
         }
     };
-    refresh(scene_undo_context, history_state.scene);
-    refresh(compositor_undo_context, history_state.compositor);
+    refresh(scene_undo_context, editor_ui.history_state.scene);
+    refresh(compositor_undo_context, editor_ui.history_state.compositor);
 }
 
 } // namespace mediaserver::app

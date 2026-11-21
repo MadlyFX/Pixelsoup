@@ -49,21 +49,21 @@
 namespace mediaserver::app {
 
 EditCoalescingPlan *DirectorShowLoop::coalescing_for(core::u64 gesture) {
-    const auto found = pending_editor_coalescing.find(gesture);
-    return found == pending_editor_coalescing.end() ? nullptr
+    const auto found = requests.pending_editor_coalescing.find(gesture);
+    return found == requests.pending_editor_coalescing.end() ? nullptr
                                                     : &found->second;
 }
 
 void DirectorShowLoop::remember_recent_project(std::string_view path) {
     // The list is a settings file; write_project_files writes it once this
     // authoring pass is over and the gate can be left.
-    recent_project_to_remember = std::string{path};
+    project.recent_project_to_remember = std::string{path};
 }
 
 void DirectorShowLoop::write_project_files() {
-    if (project_write.has_value()) {
-        const ProjectWrite write = std::move(*project_write);
-        project_write.reset();
+    if (project.project_write.has_value()) {
+        const ProjectWrite write = std::move(*project.project_write);
+        project.project_write.reset();
         const auto saved = [&] {
             // The file is written and synced with the sealing thread free to
             // run: nothing here refers to the authority.
@@ -73,7 +73,7 @@ void DirectorShowLoop::write_project_files() {
         }();
         const bool installed = !saved && saved.error().committed;
         if (!saved && !installed) {
-            project_message = project_file_failure("SAVING", saved.error());
+            project.project_message = project_file_failure("SAVING", saved.error());
             std::cerr << "could not save project '" << write.request.path
                       << "' (code "
                       << static_cast<unsigned>(saved.error().code) << ')';
@@ -84,27 +84,27 @@ void DirectorShowLoop::write_project_files() {
         } else {
             // What was written, not what the document has become since: the
             // comparison that marks a project changed is made against this.
-            saved_project_snapshot = write.projected;
-            project_explicitly_dirty = false;
-            if (project_autosave != nullptr) {
+            project.saved_project_snapshot = write.projected;
+            project.project_explicitly_dirty = false;
+            if (project.project_autosave != nullptr) {
                 // Under its old name too: Save As leaves that file as it was,
                 // and the work now lives in the new one.
-                project_autosave->discard(project_path);
-                if (project_path != write.request.path) {
-                    project_autosave->discard(write.request.path);
+                project.project_autosave->discard(project.project_path);
+                if (project.project_path != write.request.path) {
+                    project.project_autosave->discard(write.request.path);
                 }
-                project_autosave->invalidate();
+                project.project_autosave->invalidate();
             }
             const bool asset_base_changed =
-                project_path != write.request.path;
-            project_path = write.request.path;
+                project.project_path != write.request.path;
+            project.project_path = write.request.path;
             // Save As changes the base of project-relative asset
             // paths even though authored content is unchanged.
             if (asset_base_changed) {
-                assets_loaded = false;
+                asset_state.assets_loaded = false;
             }
-            recent_project_to_remember = project_path;
-            project_message =
+            project.recent_project_to_remember = project.project_path;
+            project.project_message =
                 installed ? "ERROR SAVE: DURABILITY NOT CONFIRMED"
                           : "PROJECT SAVED";
             if (installed) {
@@ -119,15 +119,15 @@ void DirectorShowLoop::write_project_files() {
             }
         }
     }
-    if (recent_project_to_remember.has_value() &&
-        recent_project_settings_file.has_value()) {
-        const std::string path = std::move(*recent_project_to_remember);
-        recent_project_to_remember.reset();
+    if (project.recent_project_to_remember.has_value() &&
+        project.recent_project_settings_file.has_value()) {
+        const std::string path = std::move(*project.recent_project_to_remember);
+        project.recent_project_to_remember.reset();
         std::optional<std::vector<std::string>> listed;
         {
             const AuthorityGate::Away writing{authority_gate};
             auto remembered = persist::save_recent_project_path(
-                *recent_project_settings_file, native_path_from_utf8(path));
+                *project.recent_project_settings_file, native_path_from_utf8(path));
             if (!remembered && !remembered.error().committed) {
                 report_recent_project_error("could not update",
                                             remembered.error());
@@ -138,7 +138,7 @@ void DirectorShowLoop::write_project_files() {
             }
             if (remembered || remembered.error().committed) {
                 auto paths = persist::load_recent_project_paths(
-                    *recent_project_settings_file);
+                    *project.recent_project_settings_file);
                 if (paths) {
                     listed.emplace();
                     for (const auto &item : paths.value()) {
@@ -151,110 +151,110 @@ void DirectorShowLoop::write_project_files() {
             }
         }
         if (listed.has_value()) {
-            recent_project_paths = std::move(*listed);
+            project.recent_project_paths = std::move(*listed);
         }
     }
-    recent_project_to_remember.reset();
+    project.recent_project_to_remember.reset();
 }
 
 void DirectorShowLoop::clear_pending_project_authoring() {
     drop_pending_requests();
     // These name nodes of the project being replaced.
-    asset_viewer_request.reset();
-    clip_clipboard.clear();
-    compositor_clipboard.clear();
-    linked_clipboard.reset();
-    key_clipboard.clear();
+    editor_ui.asset_viewer_request.reset();
+    clipboards.clip_clipboard.clear();
+    clipboards.compositor_clipboard.clear();
+    clipboards.linked_clipboard.reset();
+    clipboards.key_clipboard.clear();
 }
 
 void DirectorShowLoop::drop_pending_requests() {
-    pending_edits.clear();
-    pending_world_edits.clear();
-    pending_history.reset();
-    pending_seek.reset();
-    pending_preview_seek.reset();
-    preview_commands.clear();
-    pending_range.reset();
-    pending_show_rate.reset();
-    pending_keys.clear();
-    pending_key_moves.clear();
-    pending_key_duplicate.reset();
-    pending_key_batch.reset();
-    key_scale_preview.reset();
-    pending_clip_timings.clear();
-    pending_clip_splits.clear();
-    pending_plateset_places.clear();
-    pending_plateset_swaps.clear();
-    pending_lane_edits.clear();
-    pending_marker_edits.clear();
-    pending_layer_orders.clear();
-    pending_renames.clear();
-    pending_highlights.clear();
-    pending_timeline_edits.clear();
-    pending_source_edits.clear();
-    pending_group_edit.reset();
-    pending_selection_set_edit.reset();
-    pending_mask_edit.reset();
-    pending_clip_paste.reset();
-    pending_scene_duplicates.clear();
-    pending_linked_paste.reset();
-    pending_key_paste.reset();
-    pending_project_settings.reset();
-    pending_properties.clear();
-    pending_generics.clear();
-    pending_locks.clear();
-    pending_adds.clear();
-    pending_asset_imports.clear();
-    pending_asset_revisions.clear();
-    pending_asset_deletes.clear();
-    pending_asset_proxy_edits.clear();
-    pending_asset_library_edits.clear();
-    pending_source_replacements.clear();
-    pending_effects.clear();
-    pending_film_grain_effect_edits.clear();
-    pending_effect_deletes.clear();
-    pending_switcher.reset();
-    pending_hardware_places.clear();
-    pending_hardware_moves.clear();
-    pending_hardware_links.clear();
-    pending_hardware_properties.clear();
-    pending_hardware_link_regions.clear();
-    pending_hardware_walls.clear();
-    pending_hardware_control_port.reset();
-    pending_hardware_canvas.reset();
-    pending_sync_policy.reset();
-    pending_hardware_output_binding_edits.clear();
-    pending_hardware_output_binding_deletes.clear();
-    pending_hardware_deletes.clear();
-    pending_feed_map_adds.clear();
-    pending_feed_map_edits.clear();
-    pending_feed_map_deletes.clear();
-    pending_feed_projection_edits.clear();
-    pending_feed_organize.clear();
-    pending_feed_layout.reset();
-    pending_feed_stage.reset();
-    pending_feed_surface_adds.clear();
-    pending_feed_surface_edits.clear();
-    pending_feed_surface_deletes.clear();
-    pending_compositor_adds.clear();
-    pending_compositor_moves.clear();
-    pending_compositor_clipboard.reset();
-    pending_compositor_rename.reset();
-    pending_compositor_comment.reset();
-    pending_compositor_collapse.reset();
-    pending_compositor_bypass.reset();
-    pending_compositor_reorder.reset();
-    pending_compositor_connect.reset();
-    pending_compositor_rewire.reset();
-    pending_compositor_waypoints.reset();
-    pending_compositor_property.reset();
-    pending_compositor_delete.reset();
-    pending_compositor_gesture = 0U;
-    pending_deletes.clear();
-    pending_delete_gesture = 0U;
-    pending_editor_coalescing.clear();
-    pending_editor_coalescing_close = false;
-    editor_coalescing_policy.close();
+    requests.pending_edits.clear();
+    requests.pending_world_edits.clear();
+    requests.pending_history.reset();
+    requests.pending_seek.reset();
+    requests.pending_preview_seek.reset();
+    requests.preview_commands.clear();
+    requests.pending_range.reset();
+    requests.pending_show_rate.reset();
+    requests.pending_keys.clear();
+    requests.pending_key_moves.clear();
+    requests.pending_key_duplicate.reset();
+    requests.pending_key_batch.reset();
+    requests.key_scale_preview.reset();
+    requests.pending_clip_timings.clear();
+    requests.pending_clip_splits.clear();
+    requests.pending_plateset_places.clear();
+    requests.pending_plateset_swaps.clear();
+    requests.pending_lane_edits.clear();
+    requests.pending_marker_edits.clear();
+    requests.pending_layer_orders.clear();
+    requests.pending_renames.clear();
+    requests.pending_highlights.clear();
+    requests.pending_timeline_edits.clear();
+    requests.pending_source_edits.clear();
+    requests.pending_group_edit.reset();
+    requests.pending_selection_set_edit.reset();
+    requests.pending_mask_edit.reset();
+    requests.pending_clip_paste.reset();
+    requests.pending_scene_duplicates.clear();
+    requests.pending_linked_paste.reset();
+    requests.pending_key_paste.reset();
+    requests.pending_project_settings.reset();
+    requests.pending_properties.clear();
+    requests.pending_generics.clear();
+    requests.pending_locks.clear();
+    requests.pending_adds.clear();
+    requests.pending_asset_imports.clear();
+    requests.pending_asset_revisions.clear();
+    requests.pending_asset_deletes.clear();
+    requests.pending_asset_proxy_edits.clear();
+    requests.pending_asset_library_edits.clear();
+    requests.pending_source_replacements.clear();
+    requests.pending_effects.clear();
+    requests.pending_film_grain_effect_edits.clear();
+    requests.pending_effect_deletes.clear();
+    requests.pending_switcher.reset();
+    requests.pending_hardware_places.clear();
+    requests.pending_hardware_moves.clear();
+    requests.pending_hardware_links.clear();
+    requests.pending_hardware_properties.clear();
+    requests.pending_hardware_link_regions.clear();
+    requests.pending_hardware_walls.clear();
+    requests.pending_hardware_control_port.reset();
+    requests.pending_hardware_canvas.reset();
+    requests.pending_sync_policy.reset();
+    requests.pending_hardware_output_binding_edits.clear();
+    requests.pending_hardware_output_binding_deletes.clear();
+    requests.pending_hardware_deletes.clear();
+    requests.pending_feed_map_adds.clear();
+    requests.pending_feed_map_edits.clear();
+    requests.pending_feed_map_deletes.clear();
+    requests.pending_feed_projection_edits.clear();
+    requests.pending_feed_organize.clear();
+    requests.pending_feed_layout.reset();
+    requests.pending_feed_stage.reset();
+    requests.pending_feed_surface_adds.clear();
+    requests.pending_feed_surface_edits.clear();
+    requests.pending_feed_surface_deletes.clear();
+    requests.pending_compositor_adds.clear();
+    requests.pending_compositor_moves.clear();
+    requests.pending_compositor_clipboard.reset();
+    requests.pending_compositor_rename.reset();
+    requests.pending_compositor_comment.reset();
+    requests.pending_compositor_collapse.reset();
+    requests.pending_compositor_bypass.reset();
+    requests.pending_compositor_reorder.reset();
+    requests.pending_compositor_connect.reset();
+    requests.pending_compositor_rewire.reset();
+    requests.pending_compositor_waypoints.reset();
+    requests.pending_compositor_property.reset();
+    requests.pending_compositor_delete.reset();
+    requests.pending_compositor_gesture = 0U;
+    requests.pending_deletes.clear();
+    requests.pending_delete_gesture = 0U;
+    requests.pending_editor_coalescing.clear();
+    requests.pending_editor_coalescing_close = false;
+    requests.editor_coalescing_policy.close();
     scheduler.end_coalescing();
 }
 
@@ -266,41 +266,41 @@ void DirectorShowLoop::refuse_operator_request(std::string_view what,
     drop_pending_requests();
     ++refused_operator_requests;
     // Short enough for the status bar, which cuts a longer line off.
-    project_message.assign(what);
-    project_message.append(" NOT APPLIED");
+    project.project_message.assign(what);
+    project.project_message.append(" NOT APPLIED");
     std::cerr << "refused an operator request (" << what
               << ") at control frame " << frame.value()
               << "; the Director continues\n";
 }
 
 void DirectorShowLoop::autosave_project(const DirectorTick &tick) {
-    if (project_autosave == nullptr) {
+    if (project.project_autosave == nullptr) {
         return;
     }
-    const ProjectAutosaveCounters counters = project_autosave->counters();
-    if (counters.failed != reported_autosave_failures) {
-        reported_autosave_failures = counters.failed;
-        project_message = "AUTOSAVE FAILED - SAVE THE PROJECT";
+    const ProjectAutosaveCounters counters = project.project_autosave->counters();
+    if (counters.failed != project.reported_autosave_failures) {
+        project.reported_autosave_failures = counters.failed;
+        project.project_message = "AUTOSAVE FAILED - SAVE THE PROJECT";
     }
     // A project about to be replaced is not the one to protect.
     if (project_load_pending()) {
         return;
     }
     const doc::Root &projected = scheduler.projected_document();
-    if (!project_autosave->due(tick.now, projected.version(), project_path)) {
+    if (!project.project_autosave->due(tick.now, projected.version(), project.project_path)) {
         return;
     }
     try {
         const bool dirty =
-            project_explicitly_dirty ||
-            project_content_changed(saved_project_snapshot, projected);
-        show::TransportAnchor saved_transport = transport.anchor();
+            project.project_explicitly_dirty ||
+            project_content_changed(project.saved_project_snapshot, projected);
+        show::TransportAnchor saved_transport = timing.transport.anchor();
         saved_transport.anchor_show_frame =
-            transport.frame_at(tick.control_frame);
+            timing.transport.frame_at(tick.control_frame);
         saved_transport.anchor_control_frame = tick.control_frame;
-        project_autosave->observe(tick.now, dirty, projected,
+        project.project_autosave->observe(tick.now, dirty, projected,
                                   show::make_transport_node(saved_transport),
-                                  project_path);
+                                  project.project_path);
     } catch (const std::bad_alloc &) {
         std::cerr << "could not queue the project recovery copy\n";
     }
@@ -310,15 +310,15 @@ void DirectorShowLoop::autosave_project(const DirectorTick &tick) {
 // and freezes it there, so the operator starts from the picture they were
 // just looking at and the show carries on without them.
 void DirectorShowLoop::enter_preview(cmd::FrameNumber at) {
-    rehearsal_mode = true;
-    show::TransportAuthority seeded = transport;
+    timing.rehearsal_mode = true;
+    show::TransportAuthority seeded = timing.transport;
     static_cast<void>(seeded.pause(at));
-    preview_transport = seeded;
+    timing.preview_transport = seeded;
 }
 
 void DirectorShowLoop::leave_preview() noexcept {
-    rehearsal_mode = false;
-    preview_transport.reset();
+    timing.rehearsal_mode = false;
+    timing.preview_transport.reset();
 }
 
 // Which scene an authoring gesture belongs to. Preview edits
@@ -328,7 +328,7 @@ void DirectorShowLoop::leave_preview() noexcept {
 doc::NodeId DirectorShowLoop::scene_being_authored(const OperatorFrame &op) {
     const auto &projected_switcher = op.projected_switcher;
     if (projected_switcher.has_value()) {
-        return rehearsal_mode
+        return timing.rehearsal_mode
                    ? projected_switcher->rehearsal_scene
                    : projected_switcher->program_scene;
     }
@@ -342,31 +342,31 @@ doc::NodeId DirectorShowLoop::scene_being_authored(const OperatorFrame &op) {
 // file and probes its media on its own thread. This pass only stages the
 // answer once it has arrived; until then the project that is open stays open.
 PhaseExit DirectorShowLoop::apply_project_load(OperatorFrame &op) {
-    if (pending_project_load.has_value()) {
-        editor::ProjectFileRequest request = std::move(*pending_project_load);
-        pending_project_load.reset();
+    if (project.pending_project_load.has_value()) {
+        editor::ProjectFileRequest request = std::move(*project.pending_project_load);
+        project.pending_project_load.reset();
         // Only the load it was set for: the next one is the operator's
         // unless something says otherwise.
         const ProjectLoadOrigin origin =
-            std::exchange(pending_load_origin, ProjectLoadOrigin::Operator);
-        const core::u64 ticket = project_loader.request(
-            std::move(request.path), std::move(pending_preloaded_project));
-        pending_preloaded_project.reset();
+            std::exchange(project.pending_load_origin, ProjectLoadOrigin::Operator);
+        const core::u64 ticket = project.project_loader.request(
+            std::move(request.path), std::move(project.pending_preloaded_project));
+        project.pending_preloaded_project.reset();
         if (ticket == 0U) {
-            project_load_in_flight.reset();
-            project_message = "ERROR LOADING PROJECT: NOT ENOUGH MEMORY";
+            project.project_load_in_flight.reset();
+            project.project_message = "ERROR LOADING PROJECT: NOT ENOUGH MEMORY";
             std::cerr << "could not queue the project load\n";
         } else {
-            project_load_in_flight = ProjectLoadInFlight{ticket, origin};
+            project.project_load_in_flight = ProjectLoadInFlight{ticket, origin};
         }
     }
     // Taken whether or not anything is awaited, so an answer to a load the
     // operator has since replaced or cancelled is dropped and not kept.
-    if (auto loaded = project_loader.take()) {
-        if (project_load_in_flight.has_value() &&
-            loaded->ticket == project_load_in_flight->ticket) {
-            const ProjectLoadOrigin origin = project_load_in_flight->origin;
-            project_load_in_flight.reset();
+    if (auto loaded = project.project_loader.take()) {
+        if (project.project_load_in_flight.has_value() &&
+            loaded->ticket == project.project_load_in_flight->ticket) {
+            const ProjectLoadOrigin origin = project.project_load_in_flight->origin;
+            project.project_load_in_flight.reset();
             adopt_loaded_project(op, std::move(*loaded), origin);
         }
     }
@@ -382,7 +382,7 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
         const editor::ProjectFileRequest request{loaded_project.path};
         auto &loaded = loaded_project.project;
         if (!loaded) {
-            project_message =
+            project.project_message =
                 project_file_failure("LOADING", loaded.error());
             std::cerr << "could not load project '" << request.path
                       << "' (code "
@@ -396,7 +396,7 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
         } else {
             doc::Root replacement = std::move(loaded).value();
             show::TransportAuthority replacement_transport =
-                transport;
+                timing.transport;
             const doc::Node *const raw_transport =
                 replacement.get(show::transport_node_id);
             const auto loaded_transport =
@@ -428,7 +428,7 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                 }
             }
             if (!transport_valid) {
-                project_message = "ERROR LOADING PROJECT TRANSPORT";
+                project.project_message = "ERROR LOADING PROJECT TRANSPORT";
                 std::cerr << "project transport state is invalid\n";
             } else {
                 // Settle before staging so the preflight batch is
@@ -445,7 +445,7 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                         replacement_transport.anchor()));
                 if (!normalize_project_switcher(replacement,
                                                 frame)) {
-                    project_message =
+                    project.project_message =
                         "ERROR LOADING PROJECT SWITCHER";
                     std::cerr
                         << "project switcher state is invalid\n";
@@ -458,21 +458,21 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                         switch (error.code) {
                         case ProjectLoadStageErrorCode::
                             ScheduleFailed:
-                            project_message =
+                            project.project_message =
                                 "ERROR LOADING PROJECT: "
                                 "SCHEDULER "
                                 "REJECTED REPLACEMENT";
                             break;
                         case ProjectLoadStageErrorCode::
                             PrepareFailed:
-                            project_message =
+                            project.project_message =
                                 "ERROR LOADING PROJECT: "
                                 "FRAME "
                                 "COULD NOT BE PREPARED";
                             break;
                         case ProjectLoadStageErrorCode::
                             WirePreflightFailed:
-                            project_message =
+                            project.project_message =
                                 error.command_log_error
                                             .has_value() &&
                                         command_log_limit_error(
@@ -493,7 +493,7 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                             break;
                         case ProjectLoadStageErrorCode::
                             WalPreflightFailed:
-                            project_message =
+                            project.project_message =
                                 error.command_log_error
                                             .has_value() &&
                                         command_log_limit_error(
@@ -510,14 +510,14 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                                       "REJECTED";
                             break;
                         case ProjectLoadStageErrorCode::AbortFailed:
-                            project_message =
+                            project.project_message =
                                 "ERROR LOADING PROJECT: "
                                 "FRAME "
                                 "PREFLIGHT FAILED";
                             break;
                         case ProjectLoadStageErrorCode::
                             AllocationFailed:
-                            project_message =
+                            project.project_message =
                                 "ERROR LOADING PROJECT: "
                                 "NOT ENOUGH "
                                 "MEMORY";
@@ -535,53 +535,53 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                             std::is_nothrow_move_assignable_v<
                                 cmd::DirectorScheduler>);
                         scheduler = std::move(staged).value();
-                        transport = replacement_transport;
-                        repace_after_seal = transport.anchor().rate;
-                        authored = transport.anchor();
+                        timing.transport = replacement_transport;
+                        timing.repace_after_seal = timing.transport.anchor().rate;
+                        timing.authored = timing.transport.anchor();
                         const bool recovered =
                             origin == ProjectLoadOrigin::Recovery;
-                        if (project_autosave != nullptr) {
+                        if (project.project_autosave != nullptr) {
                             if (origin == ProjectLoadOrigin::Operator) {
-                                project_autosave->discard(project_path);
+                                project.project_autosave->discard(project.project_path);
                             }
-                            project_autosave->invalidate();
+                            project.project_autosave->invalidate();
                         }
-                        saved_project_snapshot =
+                        project.saved_project_snapshot =
                             scheduler.projected_document();
                         // Recovered work is not in any file yet.
-                        project_explicitly_dirty = recovered;
-                        project_path = request.path;
+                        project.project_explicitly_dirty = recovered;
+                        project.project_path = request.path;
                         // An untitled project leaves the recent
                         // project alone, and makes its own Blender
                         // file when it first opens one.
-                        if (!project_path.empty()) {
-                            remember_recent_project(project_path);
+                        if (!project.project_path.empty()) {
+                            remember_recent_project(project.project_path);
                         }
-                        unsaved_blender_name.clear();
-                        project_message =
+                        linked_scenes.unsaved_blender_name.clear();
+                        project.project_message =
                             recovered ? "RECOVERED UNSAVED CHANGES"
-                            : project_path.empty() ? "NEW PROJECT"
+                            : project.project_path.empty() ? "NEW PROJECT"
                                                    : "PROJECT LOADED";
                         leave_preview();
                         next_new_node = 100'000U;
-                        ++project_generation;
+                        ++project.project_generation;
                         // Ids from the last project's RESCAN mean
                         // nothing in this one.
-                        changed_library_sources.clear();
-                        changed_library_assets.clear();
-                        director_pose_predictors.reset();
-                        tracking_plan = TrackingPlan{};
-                        pending_asset_commit.reset();
-                        last_asset_commit_digest = 0;
-                        last_asset_commit_frame = 0;
-                        last_asset_commit_stage = doc::NodeId{};
+                        asset_state.changed_library_sources.clear();
+                        asset_state.changed_library_assets.clear();
+                        camera_tracking.director_pose_predictors.reset();
+                        camera_tracking.tracking_plan = TrackingPlan{};
+                        asset_state.pending_asset_commit.reset();
+                        asset_state.last_asset_commit_digest = 0;
+                        asset_state.last_asset_commit_frame = 0;
+                        asset_state.last_asset_commit_stage = doc::NodeId{};
                         // A replacement project may carry the
                         // same document version as the previous
                         // one, while project-relative asset
                         // resolution depends on the newly chosen
                         // project path. Force the runtime asset
                         // overlay to be rebuilt on the next draw.
-                        assets_loaded = false;
+                        asset_state.assets_loaded = false;
                         clear_pending_project_authoring();
                         project_loaded_this_frame = true;
                     }
@@ -594,50 +594,50 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
 void DirectorShowLoop::apply_preview_transport(OperatorFrame &op) {
     const auto &frame = op.frame;
     auto &project_loaded_this_frame = op.project_loaded_this_frame;
-    if (preview_transport.has_value()) {
+    if (timing.preview_transport.has_value()) {
         // Range, loop, and cadence are one show-wide setting, so
         // Preview follows the live transport for those. Everything
         // else about where Preview sits is local and authored
         // nowhere: no command, no anchor, no replication.
-        const show::TransportAnchor &live = transport.anchor();
+        const show::TransportAnchor &live = timing.transport.anchor();
         const show::TransportAnchor &previewed =
-            preview_transport->anchor();
+            timing.preview_transport->anchor();
         if (previewed.rate != live.rate) {
             static_cast<void>(
-                preview_transport->set_rate(live.rate, frame));
+                timing.preview_transport->set_rate(live.rate, frame));
         }
         if (previewed.first_frame != live.first_frame ||
             previewed.last_frame != live.last_frame ||
             previewed.loop != live.loop) {
-            static_cast<void>(preview_transport->set_range(
+            static_cast<void>(timing.preview_transport->set_range(
                 live.first_frame, live.last_frame, live.loop,
                 frame));
         }
         if (previewed.cues_armed != live.cues_armed) {
-            static_cast<void>(preview_transport->set_cues_armed(
+            static_cast<void>(timing.preview_transport->set_cues_armed(
                 live.cues_armed, frame));
         }
         if (!project_loaded_this_frame) {
-            for (const auto command : preview_commands) {
-                apply_command(*preview_transport, command, frame);
+            for (const auto command : requests.preview_commands) {
+                apply_command(*timing.preview_transport, command, frame);
             }
-            if (pending_preview_seek.has_value()) {
-                if (preview_transport->state() ==
+            if (requests.pending_preview_seek.has_value()) {
+                if (timing.preview_transport->state() ==
                     show::TransportState::Playing) {
                     static_cast<void>(
-                        preview_transport->pause(frame));
+                        timing.preview_transport->pause(frame));
                 }
-                static_cast<void>(preview_transport->seek(
+                static_cast<void>(timing.preview_transport->seek(
                     show::ShowFrame{
-                        std::min(std::max(*pending_preview_seek,
+                        std::min(std::max(*requests.pending_preview_seek,
                                           live.first_frame.value()),
                                  live.last_frame.value())},
                     frame));
             }
         }
     }
-    preview_commands.clear();
-    pending_preview_seek.reset();
+    requests.preview_commands.clear();
+    requests.pending_preview_seek.reset();
 }
 
 void DirectorShowLoop::prepare_authoring_context(OperatorFrame &op) {
@@ -672,9 +672,9 @@ void DirectorShowLoop::prepare_authoring_context(OperatorFrame &op) {
 
 PhaseExit DirectorShowLoop::apply_switcher_request(OperatorFrame &op) {
     const auto &frame = op.frame;
-    if (pending_switcher.has_value()) {
-        const editor::SwitcherRequest request = *pending_switcher;
-        pending_switcher.reset();
+    if (requests.pending_switcher.has_value()) {
+        const editor::SwitcherRequest request = *requests.pending_switcher;
+        requests.pending_switcher.reset();
         const cmd::UndoContextId switcher_context{5U};
         const cmd::TransactionId switcher_transaction{
             frame.value()};
@@ -772,7 +772,7 @@ PhaseExit DirectorShowLoop::apply_switcher_request(OperatorFrame &op) {
 
         if (request.action ==
             editor::SwitcherAction::ToggleRehearse) {
-            if (rehearsal_mode) {
+            if (timing.rehearsal_mode) {
                 leave_preview();
             } else if (anchor.has_value()) {
                 enter_preview(frame);
@@ -842,10 +842,10 @@ PhaseExit DirectorShowLoop::apply_switcher_request(OperatorFrame &op) {
             // the Output Monitor, not enforced here: distributing
             // content to them is an external concern in this build.
             if (anchor && !scene::publication::text(scheduler.projected_document().get(anchor->rehearsal_scene),scene::publication::revision).empty()) {
-                pending_publication=true;
+                linked_scenes.pending_publication=true;
             } else if (program_sync_held()) {
-                project_message =
-                    std::string{director_sync.readiness.headline()};
+                project.project_message =
+                    std::string{cluster_state.director_sync.readiness.headline()};
             } else if (anchor.has_value() &&
                        !show::derive_switcher_progress(*anchor,
                                                        frame)
@@ -875,7 +875,7 @@ PhaseExit DirectorShowLoop::apply_switcher_request(OperatorFrame &op) {
                 // Preview now holds what Program was showing.
                 // Re-seed its playhead so the operator picks up
                 // from the picture that just came off air.
-                if (rehearsal_mode) {
+                if (timing.rehearsal_mode) {
                     enter_preview(frame);
                 }
             }
@@ -1023,7 +1023,7 @@ PhaseExit DirectorShowLoop::apply_switcher_request(OperatorFrame &op) {
             stage.type = std::string{scene::schema::stage_type};
             // A scene the artist added in Blender keeps its name
             // and is linked to that Blender scene from the start.
-            const auto from_blender = std::exchange(blender_scene_creating, std::nullopt);
+            const auto from_blender = std::exchange(linked_scenes.blender_scene_creating, std::nullopt);
             stage.properties.emplace(
                 std::string{scene::schema::scene_name},
                 doc::PropertyValue{from_blender
@@ -1101,7 +1101,7 @@ PhaseExit DirectorShowLoop::apply_switcher_request(OperatorFrame &op) {
                 || request.scene.value() == scene::publication::integer(active,scene::publication::rollback)
                 || request.scene.value() == scene::publication::integer(
                     scheduler.projected_document().get(scene::publication::render_scene(scheduler.projected_document(),program)),scene::publication::previous);
-            if (retained) publication_message="This scene is retained for publication or rollback.";
+            if (retained) linked_scenes.publication_message="This scene is retained for publication or rollback.";
             // Protect active, preparing and rollback revisions.
             if (request.scene != program && !retained &&
                 scene_for(request.scene) != nullptr) {
@@ -1132,7 +1132,7 @@ PhaseExit DirectorShowLoop::apply_switcher_request(OperatorFrame &op) {
                                    "deleted Rehearsal scene\n";
                             return 1;
                         }
-                        if (rehearsal_mode) {
+                        if (timing.rehearsal_mode) {
                             enter_preview(frame);
                         }
                     } else {
@@ -1167,77 +1167,77 @@ PhaseExit DirectorShowLoop::apply_show_timing_requests(OperatorFrame &op) {
     // The laser pointer, stamped with the frame this pass authors onto: every
     // node shows it from that frame, so neighbours change it together. It
     // travels beside the frame stream and is never authored.
-    if (queued_pointer_overlay.has_value()) {
-        show::PointerOverlay overlay = std::move(*queued_pointer_overlay);
-        queued_pointer_overlay.reset();
+    if (requests.queued_pointer_overlay.has_value()) {
+        show::PointerOverlay overlay = std::move(*requests.queued_pointer_overlay);
+        requests.queued_pointer_overlay.reset();
         const bool unchanged =
-            sent_pointer_overlay.has_value() &&
-            sent_pointer_overlay->dot == overlay.dot &&
-            sent_pointer_overlay->points == overlay.points &&
-            sent_pointer_overlay->stroke_ends == overlay.stroke_ends;
+            requests.sent_pointer_overlay.has_value() &&
+            requests.sent_pointer_overlay->dot == overlay.dot &&
+            requests.sent_pointer_overlay->points == overlay.points &&
+            requests.sent_pointer_overlay->stroke_ends == overlay.stroke_ends;
         if (!unchanged) {
             overlay.control_frame = frame.value();
             if (barrier.publish_pointer_overlay(overlay) != 0U &&
                 session_service != nullptr) {
                 session_service->wake_workers();
             }
-            sent_pointer_overlay = std::move(overlay);
+            requests.sent_pointer_overlay = std::move(overlay);
         }
     }
-    if (pending_cues_armed.has_value()) {
+    if (requests.pending_cues_armed.has_value()) {
         static_cast<void>(
-            transport.set_cues_armed(*pending_cues_armed, frame));
-        project_explicitly_dirty = true;
-        pending_cues_armed.reset();
+            timing.transport.set_cues_armed(*requests.pending_cues_armed, frame));
+        project.project_explicitly_dirty = true;
+        requests.pending_cues_armed.reset();
     }
-    if (pending_range) {
+    if (requests.pending_range) {
         // Set the show length and loop, then let the ordinary
         // anchor authoring below replicate the new bounds.
-        static_cast<void>(transport.set_range(
-            show::ShowFrame{pending_range->first},
-            show::ShowFrame{pending_range->last},
-            pending_range->loop, frame));
-        project_explicitly_dirty = true;
-        pending_range.reset();
+        static_cast<void>(timing.transport.set_range(
+            show::ShowFrame{requests.pending_range->first},
+            show::ShowFrame{requests.pending_range->last},
+            requests.pending_range->loop, frame));
+        project.project_explicitly_dirty = true;
+        requests.pending_range.reset();
     }
-    if (pending_show_rate.has_value()) {
+    if (requests.pending_show_rate.has_value()) {
         const show::FrameRate requested{
-            pending_show_rate->numerator,
-            pending_show_rate->denominator};
-        if (!transport.set_rate(requested, frame)) {
+            requests.pending_show_rate->numerator,
+            requests.pending_show_rate->denominator};
+        if (!timing.transport.set_rate(requested, frame)) {
             std::cerr
                 << "could not apply the requested show rate\n";
             return 1;
         }
-        repace_after_seal = requested;
-        project_explicitly_dirty = true;
-        pending_show_rate.reset();
+        timing.repace_after_seal = requested;
+        project.project_explicitly_dirty = true;
+        requests.pending_show_rate.reset();
     }
-    if (pending_seek) {
+    if (requests.pending_seek) {
         // Scrubbing is a paused operation, like the keyboard step
         // and jump commands: pause, then seek to the dragged frame,
         // which may lie outside In/Out. The new anchor replicates
         // like any other transport change.
-        if (transport.state() == show::TransportState::Playing) {
-            static_cast<void>(transport.pause(frame));
+        if (timing.transport.state() == show::TransportState::Playing) {
+            static_cast<void>(timing.transport.pause(frame));
         }
         static_cast<void>(
-            transport.seek(show::ShowFrame{*pending_seek}, frame));
-        pending_seek.reset();
+            timing.transport.seek(show::ShowFrame{*requests.pending_seek}, frame));
+        requests.pending_seek.reset();
     }
     return std::nullopt;
 }
 
 PhaseExit DirectorShowLoop::apply_history_request(OperatorFrame &op) {
     const auto &frame = op.frame;
-    if (pending_history.has_value()) {
+    if (requests.pending_history.has_value()) {
         // Navigate the editor's most recently authored scene or
         // compositor context one whole gesture at a time, or jump to
         // a listed step. Every action authors fresh commands;
         // NoHistory only means that the requested direction has no
         // next step.
-        const editor::HistoryRequest request = *pending_history;
-        pending_history.reset();
+        const editor::HistoryRequest request = *requests.pending_history;
+        requests.pending_history.reset();
         const cmd::UndoContextId history_context =
             undo_context_for(request.context);
         // Asset activation advances after a bake/probe edit. It
@@ -1293,23 +1293,23 @@ PhaseExit DirectorShowLoop::apply_history_request(OperatorFrame &op) {
 // by write_project_files once the pass is over.
 PhaseExit DirectorShowLoop::apply_project_save(OperatorFrame &op) {
     const auto &frame = op.frame;
-    if (pending_project_save.has_value()) {
+    if (project.pending_project_save.has_value()) {
         editor::ProjectFileRequest request =
-            std::move(*pending_project_save);
-        pending_project_save.reset();
-        show::TransportAnchor saved_transport = transport.anchor();
+            std::move(*project.pending_project_save);
+        project.pending_project_save.reset();
+        show::TransportAnchor saved_transport = timing.transport.anchor();
         saved_transport.anchor_show_frame =
-            transport.frame_at(frame);
+            timing.transport.frame_at(frame);
         saved_transport.anchor_control_frame = frame;
         const doc::Root &projected = scheduler.projected_document();
         try {
-            project_write = ProjectWrite{
+            project.project_write = ProjectWrite{
                 std::move(request),
                 saved_project_content(
                     projected, show::make_transport_node(saved_transport)),
                 projected};
         } catch (const std::bad_alloc &) {
-            project_message = "ERROR SAVING PROJECT: NOT ENOUGH MEMORY";
+            project.project_message = "ERROR SAVING PROJECT: NOT ENOUGH MEMORY";
             std::cerr << "could not prepare the project for saving\n";
         }
     }

@@ -92,8 +92,8 @@ int DirectorShowLoop::run() {
     // The editor only closes on a saved project or once the operator agreed
     // to give its changes up, so there is nothing left to offer back. Any
     // other way out of this loop leaves the recovery copy where it is.
-    if (closed && editor && project_autosave != nullptr) {
-        project_autosave->discard(project_path);
+    if (closed && editor_ui.editor && project.project_autosave != nullptr) {
+        project.project_autosave->discard(project.project_path);
     }
     report_stopping();
     return 0;
@@ -115,7 +115,7 @@ void DirectorShowLoop::control_loop() {
             try {
                 // Measured from the wake, so the figure is how late the loop
                 // left its timer; the gate reports the wait that followed.
-                boundary_lateness.observe(woke);
+                timing.boundary_lateness.observe(woke);
                 ControlTick tick{};
                 PhaseExit exit;
                 switch (pace(tick)) {
@@ -131,8 +131,8 @@ void DirectorShowLoop::control_loop() {
                 // Retire in order. A frame whose cohort has not finished
                 // stays, and so does everything behind it, which is what
                 // bounds the backlog pace() watches.
-                while (!tracked.empty() && barrier.retire(tracked.front())) {
-                    tracked.pop_front();
+                while (!cluster_state.tracked.empty() && barrier.retire(cluster_state.tracked.front())) {
+                    cluster_state.tracked.pop_front();
                 }
                 sealed_any = tick.sealed != 0U;
                 if (sealed_any && !exit.has_value()) {
@@ -142,12 +142,12 @@ void DirectorShowLoop::control_loop() {
                     sealer_notes.exit = exit;
                     ended = true;
                 } else if (options.run_frames != 0U &&
-                           sealed >= options.run_frames) {
+                           timing.sealed >= options.run_frames) {
                     sealer_notes.finished = true;
                     ended = true;
                 }
-                next_wake = pacer.next_boundary_at();
-                boundary_lateness.arm(next_wake);
+                next_wake = timing.pacer.next_boundary_at();
+                timing.boundary_lateness.arm(next_wake);
             } catch (...) {
                 sealer_notes.failure = std::current_exception();
                 ended = true;
@@ -221,11 +221,11 @@ int DirectorShowLoop::show_loop() {
         // house reference also wakes at each boundary, because the sealing
         // thread paces from the sample this thread reads.
         Clock::time_point next_wake = Clock::time_point::max();
-        if (editor) {
-            next_wake = next_editor_refresh;
+        if (editor_ui.editor) {
+            next_wake = editor_ui.next_editor_refresh;
         }
-        if (director_clock.requires_reference) {
-            next_wake = std::min(next_wake, pacer.next_boundary_at());
+        if (timing.director_clock.requires_reference) {
+            next_wake = std::min(next_wake, timing.pacer.next_boundary_at());
         }
         const AuthorityGate::Away waiting{authority_gate};
         const Clock::time_point give_up = Clock::now() + max_sleep;
@@ -260,20 +260,20 @@ int DirectorShowLoop::show_loop() {
 // this frame's.
 void DirectorShowLoop::sample_tracked_cameras(cmd::FrameNumber control_frame) {
     const std::vector<scene::TrackingSource> &tracking_sources =
-        tracking_plan.sources;
-    const show::FrameRate rate = transport.anchor().rate;
-    director_pose_predictors.set_cadence(rate.numerator, rate.denominator);
-    director_pose_predictors.retain(tracking_plan.cameras);
+        camera_tracking.tracking_plan.sources;
+    const show::FrameRate rate = timing.transport.anchor().rate;
+    camera_tracking.director_pose_predictors.set_cadence(rate.numerator, rate.denominator);
+    camera_tracking.director_pose_predictors.retain(camera_tracking.tracking_plan.cameras);
     std::array<std::optional<track::PoseSample>, scene::max_tracking_sources>
         source_samples{};
     for (std::size_t index = 0;
          index < tracking_sources.size() && index < source_samples.size();
          ++index) {
         source_samples[index] =
-            tracker_listeners.sample(tracking_sources[index].node);
+            camera_tracking.tracker_listeners.sample(tracking_sources[index].node);
     }
     const core::u32 latency_frames =
-        scene::clamped(tracking_plan.icvfx).latency_frames;
+        scene::clamped(camera_tracking.tracking_plan.icvfx).latency_frames;
     net::TrackedCameraFrame replicated{};
     // The frame these poses are *for*, which is the sampled frame plus the
     // authored compensation. Sending the raw frame here instead - which this
@@ -298,9 +298,9 @@ void DirectorShowLoop::sample_tracked_cameras(cmd::FrameNumber control_frame) {
     // Keep the last stamp during the clamp; nothing may invent a new one.
     // Pausing the show still advances control time and tracking.
     replicated.control_frame =
-        std::max(compensated, last_replicated_pose_frame);
-    for (const scene::TrackedCameraView &view : tracking_plan.cameras) {
-        auto *predictor = director_pose_predictors.find(view.camera);
+        std::max(compensated, camera_tracking.last_replicated_pose_frame);
+    for (const scene::TrackedCameraView &view : camera_tracking.tracking_plan.cameras) {
+        auto *predictor = camera_tracking.director_pose_predictors.find(view.camera);
         const auto source = std::find_if(
             tracking_sources.begin(), tracking_sources.end(),
             [&](const auto &candidate) {
@@ -310,7 +310,7 @@ void DirectorShowLoop::sample_tracked_cameras(cmd::FrameNumber control_frame) {
             continue;
         }
         predictor->configure(view.source, source->settings,
-                             tracking_plan.icvfx);
+                             camera_tracking.tracking_plan.icvfx);
         const auto &sampled = source_samples[static_cast<std::size_t>(
             source - tracking_sources.begin())];
         const auto stamped = predictor->sample(
@@ -323,7 +323,7 @@ void DirectorShowLoop::sample_tracked_cameras(cmd::FrameNumber control_frame) {
         if (!stamped.has_value()) {
             continue;
         }
-        auto &entry = director_pose_channels.open(view.camera);
+        auto &entry = camera_tracking.director_pose_channels.open(view.camera);
         entry.lens = server::tracked_camera_lens(stamped->sample);
         // Prediction already used this final wire stamp as its horizon. The
         // Director and nodes accept the same answer.
@@ -331,12 +331,12 @@ void DirectorShowLoop::sample_tracked_cameras(cmd::FrameNumber control_frame) {
                 stamped->sample, replicated.control_frame)) ==
             track::PoseChannelOutcome::Accepted) {
             ++entry.accepted;
-            ++director_poses_sent;
+            ++camera_tracking.director_poses_sent;
             replicated.samples.push_back(stamped->sample);
         }
     }
     if (!replicated.samples.empty()) {
-        last_replicated_pose_frame = replicated.control_frame;
+        camera_tracking.last_replicated_pose_frame = replicated.control_frame;
         // Ascending camera order, which is what the wire contract asks for: a
         // node then applies the stack without sorting it, and a duplicated
         // camera is refused rather than silently overriding its own earlier
@@ -355,11 +355,11 @@ void DirectorShowLoop::sample_tracked_cameras(cmd::FrameNumber control_frame) {
 
 void DirectorShowLoop::adopt_sealer_notes() {
     if (sealer_notes.project_message.has_value()) {
-        project_message = std::move(*sealer_notes.project_message);
+        project.project_message = std::move(*sealer_notes.project_message);
         sealer_notes.project_message.reset();
     }
     if (sealer_notes.publication_message.has_value()) {
-        publication_message = std::move(*sealer_notes.publication_message);
+        linked_scenes.publication_message = std::move(*sealer_notes.publication_message);
         sealer_notes.publication_message.reset();
     }
 }
@@ -385,9 +385,9 @@ PaceOutcome DirectorShowLoop::pace(ControlTick &tick) {
     auto &now = tick.now;
     auto &due = tick.due;
     now = Clock::now();
-    if (editor_coalescing_policy.expire(now)) {
+    if (requests.editor_coalescing_policy.expire(now)) {
         scheduler.end_coalescing();
-        pending_editor_coalescing_close = true;
+        requests.pending_editor_coalescing_close = true;
     }
 
     // The pacing source, derived from the same replicated policy a node
@@ -395,20 +395,20 @@ PaceOutcome DirectorShowLoop::pace(ControlTick &tick) {
     // because the policy is evaluated by the show thread from the document
     // this thread seals - which is latency on an operator action, not a
     // source of drift.
-    director_clock.requires_reference =
-        director_sync.policy.requires_external_reference();
+    timing.director_clock.requires_reference =
+        cluster_state.director_sync.policy.requires_external_reference();
     // What the reading is worth is decided by the one rule the node boundary
     // driver uses too, so the cohort agrees: a counter that answers but has
     // stopped is not a reference, and one that jumps is a new starting point
     // rather than that many frames to seal.
     show::VideoReferenceStep reference_step{};
-    if (director_clock.requires_reference) {
-        reference_step = director_reference.observe(
-            director_video_reference, now, pacer.config().rate);
+    if (timing.director_clock.requires_reference) {
+        reference_step = timing.director_reference.observe(
+            timing.director_video_reference, now, timing.pacer.config().rate);
     } else {
-        director_reference.reset();
+        timing.director_reference.reset();
     }
-    director_clock.reference =
+    timing.director_clock.reference =
         show_clock_reference_state(reference_step.state);
     const bool paced_by_reference = reference_step.referenced;
     const core::u64 reference_boundaries = reference_step.boundaries;
@@ -425,11 +425,11 @@ PaceOutcome DirectorShowLoop::pace(ControlTick &tick) {
     // gate refuses Program on it, so falling back is never mistaken for being
     // locked.
     auto paced_tick = paced_by_reference
-        ? pacer.advance_by(reference_boundaries, now)
-        : pacer.advance_to(now);
+        ? timing.pacer.advance_by(reference_boundaries, now)
+        : timing.pacer.advance_to(now);
     if (!paced_tick) {
         if (paced_tick.error() == show::ShowClockError::TimeOverflow) {
-            static_cast<void>(pacer.seek(pacer.frame(), now));
+            static_cast<void>(timing.pacer.seek(timing.pacer.frame(), now));
             return PaceOutcome::Retry;
         }
         std::cerr << "Director frame pacer refused a time observation\n";
@@ -437,15 +437,15 @@ PaceOutcome DirectorShowLoop::pace(ControlTick &tick) {
     }
 
     due = std::min(
-        pacer.frame().value() > scheduler.sealed_through().value()
-            ? pacer.frame().value() - scheduler.sealed_through().value()
+        timing.pacer.frame().value() > scheduler.sealed_through().value()
+            ? timing.pacer.frame().value() - scheduler.sealed_through().value()
             : 0,
         max_director_catch_up);
     // End a catch-up batch on the activation, so the editor/output is
     // offered that exact snapshot. Remaining pacing debt stays queued.
     const auto asset_frame = core::asset_presentation_frame(
-        observed_local_renderer.assets,
-        {last_asset_commit_digest, last_asset_commit_frame, 0},
+        cluster_state.observed_local_renderer.assets,
+        {asset_state.last_asset_commit_digest, asset_state.last_asset_commit_frame, 0},
         scheduler.sealed_through().value());
     if (asset_frame > scheduler.sealed_through().value())
         due =
@@ -458,19 +458,19 @@ PaceOutcome DirectorShowLoop::pace(ControlTick &tick) {
     // not terminate the editor after Save As.
     const std::size_t capacity = barrier.limits().max_open_frames;
     due = std::min(due, static_cast<core::u64>(
-        capacity - std::min(tracked.size(), capacity)));
+        capacity - std::min(cluster_state.tracked.size(), capacity)));
     // A fixed-length run seals exactly its frames, however late this woke.
     if (options.run_frames != 0U) {
-        due = std::min(due, options.run_frames > sealed
-                                ? options.run_frames - sealed
+        due = std::min(due, options.run_frames > timing.sealed
+                                ? options.run_frames - timing.sealed
                                 : core::u64{0U});
     }
-    report_backlog(backlog_watch.observe(tracked.size() >= capacity, now));
+    report_backlog(timing.backlog_watch.observe(cluster_state.tracked.size() >= capacity, now));
     report_lockstep_demotions();
     if (paced_by_reference) {
-        director_clock.referenced_frames += due;
-    } else if (director_clock.requires_reference) {
-        director_clock.unreferenced_frames += due;
+        timing.director_clock.referenced_frames += due;
+    } else if (timing.director_clock.requires_reference) {
+        timing.director_clock.unreferenced_frames += due;
     }
     return PaceOutcome::Ready;
 }
@@ -480,9 +480,9 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
     auto &due = tick.due;
     auto &sealed_this_iteration = tick.sealed;
     for (core::u64 index = 0U; index < due; ++index) {
-        if (tracked.size() >= barrier.limits().max_open_frames) {
+        if (cluster_state.tracked.size() >= barrier.limits().max_open_frames) {
             std::cerr << "Director cohort backlog reached "
-                      << tracked.size()
+                      << cluster_state.tracked.size()
                       << " unretired frames; refusing to seal further\n";
             return 1;
         }
@@ -499,14 +499,14 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
         // this was the next frame to seal.
         // Cues act on the frame after the one that presented them, so
         // both playheads settle on every frame, not once per iteration.
-        if (auto settled = transport.settle(frame);
-            settled.has_value() && transport.cue_status(frame).held != 0U) {
+        if (auto settled = timing.transport.settle(frame);
+            settled.has_value() && timing.transport.cue_status(frame).held != 0U) {
             std::cout << "cue hold at show-frame="
                       << settled->anchor_show_frame.value()
                       << " control-frame=" << frame.value() << '\n';
         }
-        if (preview_transport.has_value()) {
-            static_cast<void>(preview_transport->settle(frame));
+        if (timing.preview_transport.has_value()) {
+            static_cast<void>(timing.preview_transport->settle(frame));
         }
 
         // The anchor travels as an ordinary command inside a sealed frame,
@@ -514,9 +514,9 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
         // unchanged anchor authors nothing, so a playing show costs the
         // document no edits at all -- which is what removes the per-frame
         // durable write behind it.
-        if (!authored || *authored != transport.anchor()) {
+        if (!timing.authored || *timing.authored != timing.transport.anchor()) {
             const auto command = show::schedule_transport_anchor(
-                scheduler, transport.anchor(), frame,
+                scheduler, timing.transport.anchor(), frame,
                 cmd::UndoContextId{1U}, cmd::TransactionId{frame.value()});
             if (!command) {
                 std::cerr
@@ -525,14 +525,14 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
                     << static_cast<unsigned>(command.error()) << ")\n";
                 return 1;
             }
-            authored = transport.anchor();
-            ++anchors;
+            timing.authored = timing.transport.anchor();
+            ++timing.anchors;
             // An operator's anchor also travels ahead of the frame stream, so
             // a cluster held behind on frames stops, pauses or seeks now
             // rather than when it reaches this frame. The show's own anchors
             // - a cue, the end - play through in order and stay in the stream.
-            if (!authored->scheduled &&
-                barrier.publish_priority_transport(*authored) != 0U &&
+            if (!timing.authored->scheduled &&
+                barrier.publish_priority_transport(*timing.authored) != 0U &&
                 session_service != nullptr) {
                 session_service->wake_workers();
             }
@@ -540,10 +540,10 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
             // show frame its activation presents. Restate it in this same
             // control frame, so no node compares against the stale one.
             const doc::Node* const permitted =
-                last_asset_commit_stage == doc::NodeId{}
+                asset_state.last_asset_commit_stage == doc::NodeId{}
                     ? nullptr
                     : scheduler.projected_document().get(
-                          last_asset_commit_stage);
+                          asset_state.last_asset_commit_stage);
             if (permitted != nullptr &&
                 permitted->type == scene::schema::stage_type) {
                 const core::AssetCommit permit{
@@ -554,7 +554,7 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
                     scene::publication::integer(
                         permitted, scene::schema::asset_commit_show)};
                 if (const auto restated = restated_permit_show_frame(
-                        permit, transport.anchor(), frame.value())) {
+                        permit, timing.transport.anchor(), frame.value())) {
                     doc::Node updated = *permitted;
                     updated.properties.insert_or_assign(
                         std::string{scene::schema::asset_commit_show},
@@ -573,8 +573,8 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
             }
         }
 
-        if (pending_asset_commit && (index + 1 == due || repace_after_seal)) {
-            const auto [stage_id, digest] = *pending_asset_commit;
+        if (asset_state.pending_asset_commit && (index + 1 == due || timing.repace_after_seal)) {
+            const auto [stage_id, digest] = *asset_state.pending_asset_commit;
             const doc::Node* existing = scheduler.projected_document().get(stage_id);
             if (existing && existing->type == scene::schema::stage_type) {
                 doc::Node committed = *existing;
@@ -589,23 +589,23 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
                     std::cerr << "could not schedule asset cohort commit\n";
                     return 1;
                 }
-                last_asset_commit_frame = activation.value();
-                last_asset_commit_digest = digest;
-                last_asset_commit_stage = stage_id;
+                asset_state.last_asset_commit_frame = activation.value();
+                asset_state.last_asset_commit_digest = digest;
+                asset_state.last_asset_commit_stage = stage_id;
                 const auto switcher=show::read_switcher(scheduler.projected_document());
                 if (switcher && scene::publication::render_scene(scheduler.projected_document(),switcher->program_scene) == stage_id
                     && stage_id != switcher->program_scene) {
                     const auto* active=scheduler.projected_document().get(stage_id);
-                    publication_activation=activation.value();
+                    linked_scenes.publication_activation=activation.value();
                     sealer_notes.publication_message="Publication scheduled at control frame "+std::to_string(activation.value())+", show frame "+std::to_string(show_frame)+".";
                     std::cout << "linked-publication permit revision=" << scene::publication::text(active,scene::publication::revision)
                               << " control=" << activation.value() << " show=" << show_frame << " digest=" << digest << '\n';
                 }
             }
-            pending_asset_commit.reset();
+            asset_state.pending_asset_commit.reset();
         }
 
-        if (pending_asset_rescan && index == 0) {
+        if (requests.pending_asset_rescan && index == 0) {
             scene::SceneModel assets_scene;
             assets_scene.reset(scheduler.projected_document());
             const auto scenes = assets_scene.scenes();
@@ -623,8 +623,8 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
             // own once this frame is evaluated. The request is spent here, on
             // the frame that carries it, so neither half can be skipped by
             // which kind of wake happened to come first.
-            asset_check_requested = true;
-            pending_asset_rescan = false;
+            asset_state.asset_check_requested = true;
+            requests.pending_asset_rescan = false;
         }
 
         if (auto activated=show::activate_linked_publication(scheduler,frame); !activated) {
@@ -640,22 +640,22 @@ PhaseExit DirectorShowLoop::seal_due_frames(ControlTick &tick) {
                       << ")\n";
             return 1;
         }
-        tracked.push_back(sealed_frame.value().barrier);
-        ++sealed;
+        cluster_state.tracked.push_back(sealed_frame.value().barrier);
+        ++timing.sealed;
         ++sealed_this_iteration;
-        if (repace_after_seal.has_value()) {
+        if (timing.repace_after_seal.has_value()) {
             // `due` was calculated at the old cadence. Once the boundary
             // carrying the new rate is sealed, discard the remaining old-
             // rate debt and make the next boundary one complete period at
             // the new exact rational rate after this same observation.
-            if (!pacer.seek(show::ShowFrame{frame.value()}, now) ||
-                !pacer.reconfigure_rate(*repace_after_seal, now)) {
+            if (!timing.pacer.seek(show::ShowFrame{frame.value()}, now) ||
+                !timing.pacer.reconfigure_rate(*timing.repace_after_seal, now)) {
                 std::cerr << "could not re-anchor the Director show rate\n";
                 return 1;
             }
-            interval = status_interval(options, *repace_after_seal);
-            since_status = 0U;
-            repace_after_seal.reset();
+            timing.interval = status_interval(options, *timing.repace_after_seal);
+            timing.since_status = 0U;
+            timing.repace_after_seal.reset();
             break;
         }
     }
@@ -666,9 +666,9 @@ PhaseExit DirectorShowLoop::apply_operator_input(cmd::FrameNumber frame,
                                                  core::u64 through) {
     OperatorFrame op{frame, through};
     auto &project_loaded_this_frame = op.project_loaded_this_frame;
-    if (autoplay_pending) {
-        autoplay_pending = false;
-        if (!transport.play(frame)) {
+    if (timing.autoplay_pending) {
+        timing.autoplay_pending = false;
+        if (!timing.transport.play(frame)) {
             std::cerr << "could not start the Director transport\n";
             return 1;
         }
@@ -677,11 +677,11 @@ PhaseExit DirectorShowLoop::apply_operator_input(cmd::FrameNumber frame,
         return exit;
     }
     if (!project_loaded_this_frame) {
-        for (const auto command : operator_commands) {
-            apply_command(transport, command, frame);
+        for (const auto command : requests.operator_commands) {
+            apply_command(timing.transport, command, frame);
         }
     }
-    operator_commands.clear();
+    requests.operator_commands.clear();
     apply_preview_transport(op);
     prepare_authoring_context(op);
     // Every phase from here to the save authors what the operator, Blender or
@@ -739,10 +739,10 @@ PhaseExit DirectorShowLoop::apply_operator_input(cmd::FrameNumber frame,
     if (const PhaseExit exit = apply_project_save(op)) {
         return exit;
     }
-    pending_editor_coalescing.clear();
-    if (pending_editor_coalescing_close) {
+    requests.pending_editor_coalescing.clear();
+    if (requests.pending_editor_coalescing_close) {
         scheduler.end_coalescing();
-        pending_editor_coalescing_close = false;
+        requests.pending_editor_coalescing_close = false;
     }
     return std::nullopt;
 }
@@ -761,13 +761,13 @@ PhaseExit DirectorShowLoop::apply_operator_input(cmd::FrameNumber frame,
 // referenced Director still seals in step with the show thread's wakes; the
 // system-clock Director, which is every editor, does not depend on it.
 void DirectorShowLoop::sample_director_video_reference() noexcept {
-    if (presenter == nullptr) {
-        director_video_reference = show::VideoReferenceSample{
+    if (presentation.presenter == nullptr) {
+        timing.director_video_reference = show::VideoReferenceSample{
             show::VideoReferenceState::Unsupported, 0U};
         return;
     }
     const show::PresenterVideoReference observed =
-        presenter->video_reference();
+        presentation.presenter->video_reference();
     show::VideoReferenceSample mapped{};
     mapped.frame_counter = observed.frame_counter;
     switch (observed.state) {
@@ -790,7 +790,7 @@ void DirectorShowLoop::sample_director_video_reference() noexcept {
         mapped.state = show::VideoReferenceState::Unknown;
         break;
     }
-    director_video_reference = mapped;
+    timing.director_video_reference = mapped;
 }
 
 server::RendererLockstep DirectorShowLoop::evaluate_renderer_lockstep(
@@ -802,12 +802,12 @@ server::RendererLockstep DirectorShowLoop::evaluate_renderer_lockstep(
             settings,
             options.scene || options.output || options.edit);
 
-    lockstep.hold_over_budget = director_sync.policy.late_frame == sync::LateFramePolicy::HoldGroup;
-    lockstep.conformance_request = conformance_request;
+    lockstep.hold_over_budget = cluster_state.director_sync.policy.late_frame == sync::LateFramePolicy::HoldGroup;
+    lockstep.conformance_request = cluster_state.conformance_request;
     lockstep.local_drives_output = options.output;
-    if (observed_local_renderer.selected == net::RuntimeRendererBackend::Advanced) {
-        const auto adapter = observed_local_renderer.conformance.adapter;
-        director_conformance.poll(adapter, conformance_request, observed_local_renderer.conformance);
+    if (cluster_state.observed_local_renderer.selected == net::RuntimeRendererBackend::Advanced) {
+        const auto adapter = cluster_state.observed_local_renderer.conformance.adapter;
+        cluster_state.director_conformance.poll(adapter, cluster_state.conformance_request, cluster_state.observed_local_renderer.conformance);
     }
     // The Director's editor or scene/output preview is itself a
     // Program renderer. Its most recent actual record establishes the
@@ -817,7 +817,7 @@ server::RendererLockstep DirectorShowLoop::evaluate_renderer_lockstep(
     if (options.edit || options.scene || options.output) {
         server::observe_renderer_lockstep(
             lockstep,
-            &observed_local_renderer,
+            &cluster_state.observed_local_renderer,
             0U,
             true);
     }
@@ -844,32 +844,32 @@ server::RendererLockstep DirectorShowLoop::evaluate_renderer_lockstep(
 sync::SyncReadiness DirectorShowLoop::evaluate_sync_gate(bool assets_adopted,
                                                          bool renderer_ready) {
     sync::SyncReadinessInput gate{};
-    gate.policy = &director_sync.policy;
-    gate.topology = &director_sync.topology;
-    gate.nodes = director_sync.status.nodes;
+    gate.policy = &cluster_state.director_sync.policy;
+    gate.topology = &cluster_state.director_sync.topology;
+    gate.nodes = cluster_state.director_sync.status.nodes;
     gate.exact_show_frame_ready = true;
     gate.assets_adopted = assets_adopted;
     gate.render_nodes_live =
-        std::all_of(director_sync.topology.node_indices.begin(),
-                    director_sync.topology.node_indices.end(),
+        std::all_of(cluster_state.director_sync.topology.node_indices.begin(),
+                    cluster_state.director_sync.topology.node_indices.end(),
                     [&](core::u32 node_index) {
                         const sync::NodeSyncStatus *const node =
-                            director_sync.status.node(node_index);
+                            cluster_state.director_sync.status.node(node_index);
                         return node != nullptr && node->runtime_reported;
                     });
     gate.renderer_ready = renderer_ready;
     // Not a node fact, and the one this gate could not see: every node can
     // be locked while the clock they are all keyed to free-runs here.
-    gate.director_clock_referenced = !director_clock.drifting();
+    gate.director_clock_referenced = !timing.director_clock.drifting();
     return sync::evaluate_sync_readiness(gate);
 }
 
 // Renderer conformance gates Program independently of physical-sync policy
 // and of whichever other condition currently owns the sync headline.
 bool DirectorShowLoop::program_sync_held() noexcept {
-    return director_renderer_lockstep.holds_program(
-        director_sync.policy.requires_physical_sync(),
-        director_sync.readiness.satisfied);
+    return cluster_state.director_renderer_lockstep.holds_program(
+        cluster_state.director_sync.policy.requires_physical_sync(),
+        cluster_state.director_sync.readiness.satisfied);
 }
 
 ClusterObservation DirectorShowLoop::observe_cluster(core::u64 show_frame) {
@@ -887,11 +887,11 @@ ClusterObservation DirectorShowLoop::observe_cluster(core::u64 show_frame) {
     const core::u32 observed_node_count =
         static_cast<core::u32>(std::min<std::size_t>(
             observed_sessions, std::numeric_limits<core::u32>::max()));
-    if (!cluster_configuration_authored) {
-        configured_cluster_nodes =
-            std::max(configured_cluster_nodes, observed_node_count);
+    if (!cluster_state.cluster_configuration_authored) {
+        cluster_state.configured_cluster_nodes =
+            std::max(cluster_state.configured_cluster_nodes, observed_node_count);
     }
-    observation.configured_nodes = configured_cluster_nodes;
+    observation.configured_nodes = cluster_state.configured_cluster_nodes;
     observation.live_sessions = static_cast<core::u32>(
         std::min<std::size_t>(barrier_diagnostics.live_sessions,
                               std::numeric_limits<core::u32>::max()));
@@ -905,36 +905,36 @@ ClusterObservation DirectorShowLoop::observe_cluster(core::u64 show_frame) {
             ? observation.control_frame - released
             : 0U;
     observation.pacer_lag_frames =
-        pacer_lag(pacer, observation.control_frame);
+        pacer_lag(timing.pacer, observation.control_frame);
     observation.open_barriers =
         static_cast<core::u64>(barrier.open_frames());
-    observation.present_failures = present_failures;
-    observation.control_stalled = backlog_watch.stalled();
+    observation.present_failures = presentation.present_failures;
+    observation.control_stalled = timing.backlog_watch.stalled();
     if (session_service != nullptr) {
         observation.sessions = session_service->counters();
     }
     observation.barrier = barrier_diagnostics;
-    observation.diagnostics_recording = cluster_diagnostics.available();
+    observation.diagnostics_recording = cluster_state.cluster_diagnostics.available();
     observation.sync_mode =
-        std::string{sync::sync_mode_name(director_sync.policy.mode)};
+        std::string{sync::sync_mode_name(cluster_state.director_sync.policy.mode)};
     observation.sync_state =
-        std::string{director_sync.readiness.physical_headline()};
+        std::string{cluster_state.director_sync.readiness.physical_headline()};
     observation.program_state =
-        std::string{director_sync.readiness.headline()};
+        std::string{cluster_state.director_sync.readiness.headline()};
     observation.sync_required =
-        director_sync.policy.requires_physical_sync();
-    observation.sync_satisfied = director_sync.readiness.satisfied;
-    observation.sync_degraded = director_sync.readiness.degraded;
-    observation.sync_groups = director_sync.readiness.groups;
+        cluster_state.director_sync.policy.requires_physical_sync();
+    observation.sync_satisfied = cluster_state.director_sync.readiness.satisfied;
+    observation.sync_degraded = cluster_state.director_sync.readiness.degraded;
+    observation.sync_groups = cluster_state.director_sync.readiness.groups;
     observation.sync_expected_outputs =
-        director_sync.readiness.expected_outputs;
+        cluster_state.director_sync.readiness.expected_outputs;
     observation.sync_locked_outputs =
-        director_sync.readiness.locked_outputs;
+        cluster_state.director_sync.readiness.locked_outputs;
     observation.sync_barrier_joined_outputs =
-        director_sync.readiness.barrier_joined_outputs;
+        cluster_state.director_sync.readiness.barrier_joined_outputs;
     observation.sync_configuration_issues =
-        static_cast<core::u32>(director_sync.topology.diagnostics.size());
-    for (const sync::NodeSyncStatus &node : director_sync.status.nodes) {
+        static_cast<core::u32>(cluster_state.director_sync.topology.diagnostics.size());
+    for (const sync::NodeSyncStatus &node : cluster_state.director_sync.status.nodes) {
         observation.sync_simulated =
             observation.sync_simulated || node.simulated;
         observation.sync_missed_frames += node.counters.missed;
@@ -946,10 +946,10 @@ ClusterObservation DirectorShowLoop::observe_cluster(core::u64 show_frame) {
     // Physical timing is proven, never assumed. Only a non-simulated
     // verdict that satisfied a policy demanding it may set these.
     observation.hardware_frame_lock_verified =
-        director_sync.readiness.verified;
+        cluster_state.director_sync.readiness.verified;
     observation.external_time_sync_verified =
-        director_sync.readiness.verified &&
-        director_sync.policy.requires_external_reference();
+        cluster_state.director_sync.readiness.verified &&
+        cluster_state.director_sync.policy.requires_external_reference();
     observation.health = cluster_control_health(observation);
     return observation;
 }

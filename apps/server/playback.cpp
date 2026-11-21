@@ -1797,60 +1797,15 @@ int run_node_playback(net::NodeSessionService &service,
     return 0;
 }
 
-int run_director_show(cmd::DirectorScheduler &scheduler,
-                      persist::CommandLog &command_log,
-                      persist::FrameDurability frame_durability,
-                      net::DirectorSessionHub &hub,
-                      net::DirectorFrameBarrier &barrier,
-                      net::DirectorSessionService *session_service,
-                      const PlaybackOptions &options,
-                      const volatile std::sig_atomic_t &stop_requested) {
-    // Recovery affects whether either build may author demo fallback content;
-    // it is not a GUI-only project-loading concern.
-    const bool recovered_session =
-        command_log.recovery_report().entry_count != 0U;
-    // The editor replaces the preview presenter when asked for: it is the
-    // operator's surface, not an output window. Everything else - the seal
-    // loop, the transport, replication - is identical either way.
+namespace {
+
+// What the Director opens before its show state exists, in the order it opens
+// it. Moved into the show state once start-up has nothing left that can fail.
+struct DirectorServices final {
     std::unique_ptr<show::Presenter> presenter;
     std::string clip_source;
     std::unique_ptr<server::ProxyGenerationService> director_proxy_artifacts;
-    if (options.scene || options.output || options.edit) {
-        director_proxy_artifacts =
-            open_proxy_playback_artifacts(options, "Director");
-    }
     std::unique_ptr<ProxyGenerationWorker> director_proxy_generator;
-    if (options.edit) {
-        auto generation_artifacts =
-            open_proxy_playback_artifacts(options, "proxy generator");
-        if (generation_artifacts != nullptr) {
-            director_proxy_generator = std::make_unique<ProxyGenerationWorker>(
-                std::move(generation_artifacts));
-        }
-    }
-    ProxyPlaybackService director_proxy_playback{
-        director_proxy_artifacts.get()};
-    std::vector<ProxyPlacementObservation> director_proxy_observations;
-
-    // The one tracker socket in the product.
-    //
-    // Deliberately outside the editor block: tracking is show state, not
-    // operator chrome. A Director running headless on a stage machine tracks
-    // exactly as one with an editor open does, and closing the editor window
-    // does not stop the camera. The sampling happens at the frame boundary
-    // below rather than in the UI loop, so the frame a pose is stamped for is
-    // the frame it was sampled on.
-    server::TrackerListenerPool tracker_listeners;
-    // The node-side hold semantics, run here too, once per tracked camera. The
-    // Director resolves the same answers a node would, so the Live Data panel
-    // reports what the wall is drawing rather than what arrived on the socket.
-    TrackedCameraChannels director_pose_channels;
-    server::DirectorPosePredictors director_pose_predictors;
-    core::u64 director_poses_sent{};
-    // The last frame a pose was replicated for, so the stamped stream stays
-    // monotonic across a compensation change. See where it is used.
-    core::u64 last_replicated_pose_frame{};
-
     std::unique_ptr<editor::EditorShell> editor;
     std::unique_ptr<ClusterLifecycleController> lifecycle_controller;
     // Finds render machines for the Hardware Map's DETECTED ON NETWORK strip.
@@ -1859,196 +1814,246 @@ int run_director_show(cmd::DirectorScheduler &scheduler,
     std::error_code discovery_error;
     std::unique_ptr<server::ThumbnailService> thumbnail_service;
     std::unique_ptr<server::PlatesetMotionService> plateset_motion;
-    std::vector<assets::DerivativeKey> retained_thumbnail_keys;
-    std::vector<assets::DerivativeKey> retained_filmstrip_keys;
-    std::vector<editor::LibraryProxyRuntimeObservation> library_proxy_runtime;
-    auto next_output_media_projection = Clock::time_point::min();
-    auto next_editor_refresh = Clock::time_point::min();
-    std::optional<cmd::FrameNumber> last_editor_control_frame;
-    core::u64 editor_frame_calls{};
     std::optional<std::filesystem::path> workspace_layout_file;
+};
+
+// The operator's saved panel layout, when there is one to restore.
+persist::WorkspaceLayoutBytes
+load_director_workspace_layout(DirectorServices &services) {
     persist::WorkspaceLayoutBytes workspace_layout;
-    if (options.edit) {
-        const auto located_layout = persist::default_workspace_layout_file();
-        if (!located_layout) {
-            std::cerr << "could not locate workspace layout settings (code "
-                      << static_cast<unsigned>(located_layout.error().code)
-                      << ")\n";
+    const auto located_layout = persist::default_workspace_layout_file();
+    if (!located_layout) {
+        std::cerr << "could not locate workspace layout settings (code "
+                  << static_cast<unsigned>(located_layout.error().code)
+                  << ")\n";
+    } else {
+        services.workspace_layout_file = located_layout.value();
+        auto loaded_layout =
+            persist::load_workspace_layout(*services.workspace_layout_file);
+        if (!loaded_layout) {
+            std::cerr << "could not load workspace layout (code "
+                      << static_cast<unsigned>(loaded_layout.error().code)
+                      << ')';
+            if (loaded_layout.error().system_error) {
+                std::cerr << ": "
+                          << loaded_layout.error().system_error.message();
+            }
+            std::cerr << '\n';
         } else {
-            workspace_layout_file = located_layout.value();
-            auto loaded_layout =
-                persist::load_workspace_layout(*workspace_layout_file);
-            if (!loaded_layout) {
-                std::cerr << "could not load workspace layout (code "
-                          << static_cast<unsigned>(loaded_layout.error().code)
-                          << ')';
-                if (loaded_layout.error().system_error) {
-                    std::cerr << ": "
-                              << loaded_layout.error().system_error.message();
-                }
-                std::cerr << '\n';
-            } else {
-                workspace_layout = std::move(loaded_layout).value();
-            }
+            workspace_layout = std::move(loaded_layout).value();
         }
-        editor::EditorConfig editor_config{};
-        editor_config.title = "Pixelsoup editor";
-        // Honour an explicit --surface, but keep the editor usably large when
-        // the caller left the small test-pattern default in place.
-        editor_config.width =
-            options.surface_width >= 1024U ? options.surface_width : 1400U;
-        editor_config.height =
-            options.surface_height >= 640U ? options.surface_height : 900U;
-        editor_config.position_x = options.window_x;
-        editor_config.position_y = options.window_y;
-        editor_config.workspace_layout = workspace_layout;
-        auto created_editor = editor::EditorShell::create(editor_config);
-        if (!created_editor) {
-            std::cerr << "could not open the operator editor window\n";
-            return 1;
-        }
-        editor = std::move(created_editor).value();
-        // Plateset motion signatures are cached beside the other
-        // derivatives; without a cache root they are only kept this session.
-        {
-            std::error_code motion_path_error;
-            std::filesystem::path motion_root =
-                derivative_cache_root(options, motion_path_error);
-            if (motion_path_error) {
-                motion_root.clear();
-            } else {
-                motion_root /= "motion-v1";
-            }
+    }
+    return workspace_layout;
+}
+
+// Plateset motion signatures are cached beside the other derivatives;
+// without a cache root they are only kept this session.
+void start_plateset_motion(const PlaybackOptions &options,
+                           DirectorServices &services) {
+    std::error_code motion_path_error;
+    std::filesystem::path motion_root =
+        derivative_cache_root(options, motion_path_error);
+    if (motion_path_error) {
+        motion_root.clear();
+    } else {
+        motion_root /= "motion-v1";
+    }
+    try {
+        services.plateset_motion =
+            std::make_unique<server::PlatesetMotionService>(
+                std::move(motion_root));
+    } catch (const std::system_error &error) {
+        std::cerr << "could not start plateset analysis: " << error.what()
+                  << '\n';
+    } catch (const std::bad_alloc &) {
+        std::cerr << "could not start plateset analysis: "
+                     "allocation failed\n";
+    }
+}
+
+void start_thumbnail_service(const PlaybackOptions &options,
+                             DirectorServices &services) {
+    std::error_code cache_path_error;
+    const std::filesystem::path cache_root =
+        derivative_cache_root(options, cache_path_error) / "thumbnails";
+    constexpr core::u64 thumbnail_cache_bytes = 512U * 1'024U * 1'024U;
+    if (cache_path_error) {
+        std::cerr << "could not locate the thumbnail cache root: "
+                  << cache_path_error.message() << '\n';
+    } else {
+        auto cache = assets::DerivativeCache::open(
+            assets::DerivativeCacheConfig{cache_root, thumbnail_cache_bytes});
+        if (!cache) {
+            std::cerr << "could not open the thumbnail cache (code "
+                      << static_cast<unsigned>(cache.error().code) << ")\n";
+        } else {
             try {
-                plateset_motion = std::make_unique<server::PlatesetMotionService>(
-                    std::move(motion_root));
-            } catch (const std::system_error &error) {
-                std::cerr << "could not start plateset analysis: "
-                          << error.what() << '\n';
+                services.thumbnail_service =
+                    std::make_unique<server::ThumbnailService>(
+                        std::move(cache).value());
             } catch (const std::bad_alloc &) {
-                std::cerr << "could not start plateset analysis: "
+                std::cerr << "could not initialize thumbnail workers: "
                              "allocation failed\n";
+            } catch (const std::system_error &error) {
+                std::cerr << "could not initialize thumbnail workers: "
+                          << error.what() << '\n';
             }
         }
-        {
-            std::error_code cache_path_error;
-            const std::filesystem::path cache_root =
-                derivative_cache_root(options, cache_path_error) / "thumbnails";
-            constexpr core::u64 thumbnail_cache_bytes = 512U * 1'024U * 1'024U;
-            if (cache_path_error) {
-                std::cerr << "could not locate the thumbnail cache root: "
-                          << cache_path_error.message() << '\n';
-            } else {
-                auto cache =
-                    assets::DerivativeCache::open(assets::DerivativeCacheConfig{
-                        cache_root, thumbnail_cache_bytes});
-                if (!cache) {
-                    std::cerr << "could not open the thumbnail cache (code "
-                              << static_cast<unsigned>(cache.error().code)
-                              << ")\n";
-                } else {
-                    try {
-                        thumbnail_service =
-                            std::make_unique<server::ThumbnailService>(
-                                std::move(cache).value());
-                    } catch (const std::bad_alloc &) {
-                        std::cerr << "could not initialize thumbnail workers: "
-                                     "allocation failed\n";
-                    } catch (const std::system_error &error) {
-                        std::cerr << "could not initialize thumbnail workers: "
-                                  << error.what() << '\n';
-                    }
-                }
-            }
-        }
-        try {
-            ClusterLifecycleControllerConfig lifecycle_config{};
-            lifecycle_config.shared_secret = options.lifecycle_secret;
-            lifecycle_controller = std::make_unique<ClusterLifecycleController>(
+    }
+}
+
+[[nodiscard]] bool start_lifecycle_controller(const PlaybackOptions &options,
+                                              DirectorServices &services) {
+    try {
+        ClusterLifecycleControllerConfig lifecycle_config{};
+        lifecycle_config.shared_secret = options.lifecycle_secret;
+        services.lifecycle_controller =
+            std::make_unique<ClusterLifecycleController>(
                 std::move(lifecycle_config));
-        } catch (const std::bad_alloc &) {
-            std::cerr << "could not initialize cluster lifecycle controller: "
-                         "allocation failed\n";
-            return 1;
-        } catch (const std::system_error &error) {
-            std::cerr << "could not initialize cluster lifecycle controller: "
-                      << error.what() << '\n';
-            return 1;
+    } catch (const std::bad_alloc &) {
+        std::cerr << "could not initialize cluster lifecycle controller: "
+                     "allocation failed\n";
+        return false;
+    } catch (const std::system_error &error) {
+        std::cerr << "could not initialize cluster lifecycle controller: "
+                  << error.what() << '\n';
+        return false;
+    }
+    return true;
+}
+
+void start_discovery_browser(const PlaybackOptions &options,
+                             DirectorServices &services) {
+    if (options.lifecycle_discovery_port == 0U) {
+        return;
+    }
+    static_assert(net::cluster_discovery_port == 47'839U,
+                  "PlaybackOptions documents the discovery port");
+    try {
+        net::ClusterDiscoveryBrowserConfig discovery_config{};
+        discovery_config.port = options.lifecycle_discovery_port;
+        services.discovery_browser =
+            std::make_unique<net::ClusterDiscoveryBrowser>(
+                std::move(discovery_config));
+        services.discovery_error = services.discovery_browser->start();
+    } catch (const std::bad_alloc &) {
+        services.discovery_error =
+            std::make_error_code(std::errc::not_enough_memory);
+    }
+    if (services.discovery_error) {
+        std::cerr << "render machine discovery is unavailable: "
+                  << services.discovery_error.message() << '\n';
+    }
+}
+
+void start_processor_monitor(DirectorServices &services) {
+    try {
+        services.processor_monitor =
+            std::make_unique<devices::ProcessorMonitor>();
+        services.processor_monitor->start();
+    } catch (const std::exception &error) {
+        std::cerr << "LED processor monitoring is unavailable: "
+                  << error.what() << '\n';
+        services.processor_monitor.reset();
+    }
+}
+
+// The operator's editor window and the services its panels drive.
+[[nodiscard]] PhaseExit open_director_editor(const PlaybackOptions &options,
+                                             DirectorServices &services) {
+    const persist::WorkspaceLayoutBytes workspace_layout =
+        load_director_workspace_layout(services);
+    editor::EditorConfig editor_config{};
+    editor_config.title = "Pixelsoup editor";
+    // Honour an explicit --surface, but keep the editor usably large when
+    // the caller left the small test-pattern default in place.
+    editor_config.width =
+        options.surface_width >= 1024U ? options.surface_width : 1400U;
+    editor_config.height =
+        options.surface_height >= 640U ? options.surface_height : 900U;
+    editor_config.position_x = options.window_x;
+    editor_config.position_y = options.window_y;
+    editor_config.workspace_layout = workspace_layout;
+    auto created_editor = editor::EditorShell::create(editor_config);
+    if (!created_editor) {
+        std::cerr << "could not open the operator editor window\n";
+        return 1;
+    }
+    services.editor = std::move(created_editor).value();
+    start_plateset_motion(options, services);
+    start_thumbnail_service(options, services);
+    if (!start_lifecycle_controller(options, services)) {
+        return 1;
+    }
+    start_discovery_browser(options, services);
+    start_processor_monitor(services);
+    services.clip_source = write_demo_clip();
+    return std::nullopt;
+}
+
+// The proxy services, then the editor (with --edit) or else the Director's
+// own output. The editor replaces the preview presenter when asked for: it is
+// the operator's surface, not an output window. Everything else - the seal
+// loop, the transport, replication - is identical either way.
+[[nodiscard]] PhaseExit open_director_services(const PlaybackOptions &options,
+                                               DirectorServices &services) {
+    if (options.scene || options.output || options.edit) {
+        services.director_proxy_artifacts =
+            open_proxy_playback_artifacts(options, "Director");
+    }
+    if (options.edit) {
+        auto generation_artifacts =
+            open_proxy_playback_artifacts(options, "proxy generator");
+        if (generation_artifacts != nullptr) {
+            services.director_proxy_generator =
+                std::make_unique<ProxyGenerationWorker>(
+                    std::move(generation_artifacts));
         }
-        if (options.lifecycle_discovery_port != 0U) {
-            static_assert(net::cluster_discovery_port == 47'839U,
-                          "PlaybackOptions documents the discovery port");
-            try {
-                net::ClusterDiscoveryBrowserConfig discovery_config{};
-                discovery_config.port = options.lifecycle_discovery_port;
-                discovery_browser =
-                    std::make_unique<net::ClusterDiscoveryBrowser>(
-                        std::move(discovery_config));
-                discovery_error = discovery_browser->start();
-            } catch (const std::bad_alloc &) {
-                discovery_error =
-                    std::make_error_code(std::errc::not_enough_memory);
-            }
-            if (discovery_error) {
-                std::cerr << "render machine discovery is unavailable: "
-                          << discovery_error.message() << '\n';
-            }
+    }
+    if (options.edit) {
+        if (const PhaseExit exit = open_director_editor(options, services)) {
+            return exit;
         }
-        try {
-            processor_monitor = std::make_unique<devices::ProcessorMonitor>();
-            processor_monitor->start();
-        } catch (const std::exception &error) {
-            std::cerr << "LED processor monitoring is unavailable: "
-                      << error.what() << '\n';
-            processor_monitor.reset();
-        }
-        clip_source = write_demo_clip();
     }
     if (!options.edit) {
-        presenter = make_presenter(options, "Pixelsoup director", true);
-        if (presenter == nullptr) {
+        services.presenter =
+            make_presenter(options, "Pixelsoup director", true);
+        if (services.presenter == nullptr) {
             return 1;
         }
     }
+    return std::nullopt;
+}
 
+struct DirectorClocks final {
+    show::ShowClock pacer;
+    show::TransportAuthority transport;
+    bool restored_recovered_transport{};
+};
+
+// The pacer and the transport, started, with a recovered session's timing
+// restored. Nothing when start-up has to stop.
+[[nodiscard]] std::optional<DirectorClocks>
+start_director_clocks(cmd::DirectorScheduler &scheduler,
+                      const PlaybackOptions &options, bool recovered_session) {
     const auto start = Clock::now();
 
-    // One clock, and it is a pacer. It free-runs regardless of transport state
-    // and decides only when the next control frame is due, so pausing never
-    // stops the frame stream that carries transport changes and keeps the
-    // cohort acknowledging.
-    //
-    // Where the show is, is not a clock reading at all. It is the replicated
-    // anchor evaluated at the control-frame ordinal, which is what makes the
-    // Director and every node compute the same position from the same state.
+    // One clock, and it is a pacer: see DirectorTiming::pacer.
     auto paced =
         show::ShowClock::create(show::pacer_clock_config(options.rate), start);
     auto created = show::TransportAuthority::create(clock_config(options),
                                                     scheduler.sealed_through());
     if (!paced || !created) {
         std::cerr << "invalid Director show clock configuration\n";
-        return 1;
+        return std::nullopt;
     }
     auto pacer = std::move(paced).value();
-
-    // What the pacer above is actually keyed to.
-    //
-    // This is the other half of genlock, and the half that is easy to forget:
-    // [03] locks every node's *present* to house reference through the vendor
-    // barrier, but the control frame is the replication clock the whole cohort
-    // derives its position from. If that advances on this machine's
-    // steady_clock while the presents are referenced, the two drift and the
-    // wall hitches together - with every node reporting itself perfectly
-    // locked while it happens.
-    sync::DirectorClockStatus director_clock{};
-    show::VideoReferenceCadence director_reference;
-
     auto transport = std::move(created).value();
     bool restored_recovered_transport = false;
 
     if (!pacer.play(start)) {
         std::cerr << "could not start the Director frame pacer\n";
-        return 1;
+        return std::nullopt;
     }
     if (options.edit && recovered_session) {
         const doc::Node *const raw_transport =
@@ -2060,7 +2065,7 @@ int run_director_show(cmd::DirectorScheduler &scheduler,
                 show::transport_node_type &&
             !recovered_transport.has_value()) {
             std::cerr << "recovered project transport state is invalid\n";
-            return 1;
+            return std::nullopt;
         }
         if (recovered_transport.has_value()) {
             const cmd::FrameNumber through = scheduler.sealed_through();
@@ -2069,180 +2074,54 @@ int run_director_show(cmd::DirectorScheduler &scheduler,
                 !pacer.seek(show::ShowFrame{through.value()}, start) ||
                 !pacer.reconfigure_rate(recovered_transport->rate, start)) {
                 std::cerr << "could not restore recovered project timing\n";
-                return 1;
+                return std::nullopt;
             }
             restored_recovered_transport = true;
         }
     }
+    return DirectorClocks{std::move(pacer), std::move(transport),
+                          restored_recovered_transport};
+}
 
-    // The built-in scene and feed map are authored once, as ordinary
-    // node-creation commands on the first frame this Director will seal. From
-    // there they are document state like any other: they replicate to the
-    // cohort, and a playing show adds no further edits because every motion is
-    // a rate the nodes integrate against the show frame themselves, and the
-    // feed map does not move at all.
+// The built-in scene and feed map are authored once, as ordinary
+// node-creation commands on the first frame this Director will seal. From
+// there they are document state like any other: they replicate to the
+// cohort, and a playing show adds no further edits because every motion is
+// a rate the nodes integrate against the show frame themselves, and the
+// feed map does not move at all.
+[[nodiscard]] bool author_built_in_documents(cmd::DirectorScheduler &scheduler,
+                                             const PlaybackOptions &options,
+                                             bool recovered_session,
+                                             const std::string &clip_source) {
     if (options.scene || options.output || options.edit) {
         const cmd::FrameNumber first{scheduler.sealed_through().value() + 1U};
         if (options.scene && !author_scene_document(scheduler, first)) {
             std::cerr << "could not author the built-in scene document\n";
-            return 1;
+            return false;
         }
         const InitialFeedMapPlan feed_map_plan =
             initial_feed_map_plan(options, recovered_session);
         if (feed_map_plan.kind != InitialFeedMapKind::None &&
             !author_feed_map_document(scheduler, first, feed_map_plan)) {
             std::cerr << "could not author the built-in feed map document\n";
-            return 1;
+            return false;
         }
         if (options.edit && !recovered_session &&
             !author_edit_document(scheduler, first, clip_source)) {
             std::cerr << "could not author the edit scene document\n";
-            return 1;
+            return false;
         }
     }
+    return true;
+}
 
-    std::deque<net::DirectorFrameBarrierId> tracked;
-    std::vector<show::PresenterCommand> operator_commands;
-    // Operator moves from the editor, coalesced to the latest per node,
-    // authored at the next frame boundary like the transport commands.
-    std::vector<editor::EditIntent> pending_edits;
-    std::vector<editor::WorldEdit> pending_world_edits;
-    // A pending scene-history step, authored at the boundary after the edits so
-    // it navigates from exactly the state those edits just left behind.
-    std::optional<editor::HistoryRequest> pending_history;
-    // A pending timeline scrub: the show frame the operator dragged the
-    // playhead to, applied to the transport (paused) at the boundary.
-    std::optional<core::u64> pending_seek;
-    // The same, for Preview's local playhead. Kept separate all the way to the
-    // boundary so a scrub authored while rehearsing can never reach the show.
-    std::optional<core::u64> pending_preview_seek;
-    // Transport actions aimed at Preview rather than at the live show.
-    std::vector<show::PresenterCommand> preview_commands;
-    // The Timeline edit being dragged, which the Stage shows at its edit
-    // point. Replaced by every editor frame; evaluated for the Stage alone.
-    std::optional<editor::TimelineEditPreview> stage_edit_request;
-    // The Timeline's solo, resolved to what the Stage draws. Editor-local,
-    // like the edit preview.
-    std::optional<scene::SoloFilter> stage_solo_request;
-    // A pending show range/loop change from the timeline.
-    std::optional<editor::RangeRequest> pending_range;
-    // A pending exact project cadence. The transport anchor and the Director
-    // pacer change on the same sealed boundary.
-    std::optional<editor::ShowRateRequest> pending_show_rate;
-    // Pending keyframe requests, authored as scene.channel edits at the
-    // boundary.
-    std::vector<editor::KeyIntent> pending_keys;
-    // Pending keyframe retimes (a diamond dragged to a new time).
-    std::vector<editor::KeyMove> pending_key_moves;
-    // Alt-drag duplicates are complete key-set operations, planned together at
-    // the boundary so every destination shares one transaction and delta.
-    std::optional<editor::KeyDuplicateRequest> pending_key_duplicate;
-    std::optional<editor::KeyBatchRequest> pending_key_batch;
-    std::optional<editor::TimelineKeyScalePreview> key_scale_preview;
-    // Clip placements and cuts from the timeline, authored at the boundary
-    // like every other edit.
-    std::optional<editor::ProjectSettingsEdit> pending_project_settings;
-    std::vector<editor::ClipTimingEdit> pending_clip_timings;
-    std::vector<editor::ClipSplitIntent> pending_clip_splits;
-    std::vector<editor::PlatesetPlaceIntent> pending_plateset_places;
-    std::vector<editor::PlatesetSwapIntent> pending_plateset_swaps;
-    std::vector<editor::TimelineLaneEditIntent> pending_lane_edits;
-    std::vector<editor::TimelineMarkerEditIntent> pending_marker_edits;
-    std::optional<bool> pending_cues_armed;
-    std::vector<editor::TimelineLayerOrderIntent> pending_layer_orders;
-    std::vector<editor::ElementFlagIntent> pending_element_flags;
-    std::vector<editor::ElementRenameIntent> pending_renames;
-    std::vector<editor::ElementHighlightIntent> pending_highlights;
-    // Set by the Library's RESCAN control. Nothing rescans on a timer: on a
-    // stage the files move under you constantly and a periodic disk read is a
-    // periodic stall, so looking again is something the operator asks for.
-    bool pending_asset_rescan = false;
-    std::vector<editor::TimelineEditIntent> pending_timeline_edits;
-    std::optional<editor::GroupEditIntent> pending_group_edit;
-    std::optional<editor::SelectionSetEditIntent> pending_selection_set_edit;
-    std::optional<editor::MaskEditIntent> pending_mask_edit;
-    ClipClipboard clip_clipboard;
-    std::optional<doc::Root> linked_clipboard;
-    std::optional<editor::ClipClipboardRequest> pending_linked_paste;
-    std::optional<PendingClipPaste> pending_clip_paste;
-    std::vector<editor::SceneDuplicateRequest> pending_scene_duplicates;
-    KeyClipboard key_clipboard;
-    std::optional<PendingKeyPaste> pending_key_paste;
-    // Pending Inspector edits, authored as base-property edits at the boundary.
-    std::vector<editor::PropertyEdit> pending_properties;
-    // Pending Inspector edits of named properties (light fields).
-    std::vector<editor::GenericEdit> pending_generics;
-    // Selection locks stay authorable during a dissolve because they do not
-    // alter either rendered scene.
-    std::vector<editor::LockEdit> pending_locks;
-    // Pending element creations and deletions from the editor's Add/Edit menus.
-    std::vector<editor::AddIntent> pending_adds;
-    std::vector<editor::AssetImportIntent> pending_asset_imports;
-    std::vector<editor::AssetRevisionIntent> pending_asset_revisions;
-    std::vector<editor::AssetDeleteIntent> pending_asset_deletes;
-    std::vector<editor::AssetProxyEditIntent> pending_asset_proxy_edits;
-    std::vector<editor::AssetLibraryEditIntent> pending_asset_library_edits;
-    std::vector<editor::SourceReplacementIntent> pending_source_replacements;
-    std::vector<editor::EffectIntent> pending_effects;
-    std::vector<editor::FilmGrainEffectEditIntent>
-        pending_film_grain_effect_edits;
-    std::vector<editor::EffectDeleteIntent> pending_effect_deletes;
-    std::optional<editor::SwitcherRequest> pending_switcher;
-    std::vector<editor::HardwarePlaceRequest> pending_hardware_places;
-    std::vector<editor::HardwareMoveRequest> pending_hardware_moves;
-    std::vector<editor::HardwareLinkRequest> pending_hardware_links;
-    std::vector<editor::HardwarePropertyEdit> pending_hardware_properties;
-    std::vector<editor::HardwareLinkRegionEdit> pending_hardware_link_regions;
-    std::vector<editor::HardwareWallsRequest> pending_hardware_walls;
-    std::optional<editor::HardwareControlPortEdit>
-        pending_hardware_control_port;
-    std::optional<editor::HardwareCanvasEdit> pending_hardware_canvas;
-    std::optional<editor::HardwareSyncPolicyEdit> pending_sync_policy;
-    std::vector<editor::HardwareOutputBindingEdit>
-        pending_hardware_output_binding_edits;
-    std::vector<editor::HardwareOutputBindingDelete>
-        pending_hardware_output_binding_deletes;
-    std::vector<editor::HardwareDeleteRequest> pending_hardware_deletes;
-    std::vector<editor::FeedMapAddRequest> pending_feed_map_adds;
-    std::vector<editor::FeedMapRectEdit> pending_feed_map_edits;
-    std::vector<editor::FeedMapDeleteRequest> pending_feed_map_deletes;
-    std::vector<editor::FeedProjectionEdit> pending_feed_projection_edits;
-    std::vector<editor::FeedOrganizeRequest> pending_feed_organize;
-    std::optional<editor::FeedLayoutRequest> pending_feed_layout;
-    std::optional<editor::FeedStageEditRequest> pending_feed_stage;
-    std::vector<editor::FeedSurfaceAddRequest> pending_feed_surface_adds;
-    std::vector<editor::FeedSurfaceEditRequest> pending_feed_surface_edits;
-    std::vector<editor::FeedSurfaceDeleteRequest> pending_feed_surface_deletes;
-    std::vector<editor::CompositorAddIntent> pending_compositor_adds;
-    std::vector<editor::CompositorMoveIntent> pending_compositor_moves;
-    std::optional<editor::CompositorClipboardIntent> pending_compositor_clipboard;
-    std::optional<editor::CompositorRenameIntent> pending_compositor_rename;
-    std::optional<editor::CompositorCommentIntent> pending_compositor_comment;
-    std::optional<editor::CompositorCollapseIntent> pending_compositor_collapse;
-    std::optional<editor::CompositorBypassIntent> pending_compositor_bypass;
-    std::optional<editor::CompositorReorderIntent> pending_compositor_reorder;
-    std::vector<doc::Node> compositor_clipboard;
-    std::optional<editor::CompositorConnectIntent> pending_compositor_connect;
-    std::optional<editor::CompositorRewireIntent> pending_compositor_rewire;
-    std::optional<editor::CompositorWaypointIntent> pending_compositor_waypoints;
-    std::optional<editor::CompositorPropertyEditIntent>
-        pending_compositor_property;
-    std::optional<editor::CompositorDeleteIntent> pending_compositor_delete;
-    core::u64 pending_compositor_gesture{};
-    std::vector<doc::NodeId> pending_deletes;
-    core::u64 pending_delete_gesture{};
-    std::optional<editor::ProjectFileRequest> pending_project_save;
+// The project the editor opens with: the recent project, staged for the
+// first frame, or a recovered session's baseline; and any recovery copy of
+// unsaved work a previous run left.
+[[nodiscard]] DirectorProject
+open_director_project(cmd::DirectorScheduler &scheduler,
+                      const PlaybackOptions &options, bool recovered_session) {
     std::optional<editor::ProjectFileRequest> pending_project_load;
-    EditCoalescingPolicy editor_coalescing_policy;
-    std::map<core::u64, EditCoalescingPlan> pending_editor_coalescing;
-    bool pending_editor_coalescing_close{};
-    HistoryDescriptions history_descriptions;
-    editor::HistoryState history_state;
-    // Startup validates the recent project before the frame loops, then hands
-    // the already-decoded root to the ordinary staging path. Manual Open
-    // requests leave this empty and the project loader reads the file on its
-    // own thread; both then share transport/switcher/WAL validation on the
-    // frame that stages the prepared document.
     std::optional<doc::Root> pending_preloaded_project;
     std::optional<std::filesystem::path> recent_project_settings_file;
     std::vector<std::string> recent_project_paths;
@@ -2251,53 +2130,7 @@ int run_director_show(cmd::DirectorScheduler &scheduler,
                                       ? std::string{"RECOVERED UNSAVED CHANGES"}
                                       : std::string{};
     doc::Root saved_project_snapshot = scheduler.projected_document();
-    // Without a verified saved-file baseline, a recovered WAL is an unsaved
-    // untitled session.
     bool project_explicitly_dirty{recovered_session};
-    core::u64 project_generation{};
-    render::LinkedSceneIngest linked_ingest;
-    // Every Blender link of the project, one per linked scene; switching
-    // Preview between linked scenes never re-pairs them.
-    BlenderLinks blender_links{path_utf8(link_resource_directory({}))};
-    std::string blender_store_project;
-    // Transactions of accepted Blender revisions, unique across every link.
-    core::u64 blender_link_transactions{};
-    // The name an unsaved project's .blend gets, chosen when it first opens.
-    std::string unsaved_blender_name;
-    // Scenes the artist added in Blender, each created as a Pixelsoup scene
-    // through the ordinary Create Scene path; `blender_scene_creating` is the
-    // one that path is creating now.
-    std::deque<BlenderLinks::Created> blender_scene_requests;
-    std::optional<BlenderLinks::Created> blender_scene_creating;
-    std::vector<BlenderAssociation> blender_associations;
-    doc::Root blender_association_root;
-    // A Connect dialog choice waits for a Preview scene to exist. Open in
-    // Blender waits for any running dissolve to end.
-    std::string deferred_blender_connect, deferred_blender_resync;
-    std::optional<scene::SceneId> deferred_blender_open;
-    std::string blender_connection_error;
-    render::LinkedPublication linked_publication;
-    render::PublicationVerification director_publication_verification;
-    std::optional<std::string> pending_publication_storage;
-    bool pending_publication{}, pending_publication_cancel{}, pending_publication_rollback{};
-    bool publication_staging{};
-    core::u64 publication_project{}, publication_activation{};
-    doc::NodeId publication_program{};
-    std::string publication_message{"PUBLISH puts Preview on air as a frozen revision; its files are staged in the folder above."};
-    std::string publication_storage;
-    // The status bar repeats each new publication outcome, so a refused or
-    // staged PUBLISH is visible without opening the Publish card.
-    std::string publication_message_shown{publication_message};
-    std::string scene_link_details, scene_link_diagnostics;
-    std::vector<BlenderLinks::View> blender_views;
-    std::vector<scene::SceneInfo> listed_scenes;
-    std::vector<editor::BlenderSceneState> blender_scene_states;
-    std::vector<std::pair<std::string, std::string>> blender_bound_names;
-    std::string publication_default_storage;
-    doc::Root linked_ingest_base;
-    scene::SceneId linked_ingest_target{};
-    core::u64 linked_ingest_project{};
-    core::u64 linked_ingest_gesture{};
 
     // A recovered Director WAL can contain edits made after the last explicit
     // project save. It is the newer, lossless source of truth, so never replace
@@ -2403,159 +2236,130 @@ int run_director_show(cmd::DirectorScheduler &scheduler,
                       << '\n';
         }
     }
-    // The next id to try for a created element; advanced past any occupied id
-    // so an add never collides with an existing node (content, channel, or
-    // demo).
-    core::u64 next_new_node{100'000U};
-    bool rehearsal_mode{};
-    // Preview's playhead. Program's transport is replicated document state
-    // every render node derives its frame from; Preview's is Director-local
-    // and authored nowhere, which is the whole point: an operator scrubbing,
-    // playing, or stepping through the scene they are rehearsing must not move
-    // the show. It shares the live range, loop, and rate, because those are one
-    // show-wide setting rather than a property of the scene being edited.
-    std::optional<show::TransportAuthority> preview_transport;
-    std::optional<show::TransportAnchor> authored;
-    auto interval = status_interval(options, transport.anchor().rate);
-    core::u64 sealed = 0U;
-    core::u64 since_status = 0U;
-    core::u64 anchors = 0U;
-    core::u64 present_failures = 0U;
-    core::u32 configured_cluster_nodes = 0U;
-    bool cluster_configuration_authored = false;
-    ClusterDiagnosticLog cluster_diagnostics{
-        cluster_diagnostics_path(command_log.path())};
-    if (!cluster_diagnostics.available()) {
-        std::cerr << "cluster diagnostics unavailable at "
-                  << cluster_diagnostics.path().string() << '\n';
-    }
-    DirectorSyncView director_sync;
-    // Refreshed on the same Director tick as the sync snapshot, and for the
-    // same reason: the panel and the diagnostic stream must not be able to
-    // disagree about what a node reported.
-    std::vector<editor::NodeTrackingObservation> director_node_tracking;
-    sync::SyncPolicyModel director_sync_model;
-    core::u64 director_sync_version{};
-    bool director_sync_loaded{};
-    net::RuntimeRendererReadiness observed_local_renderer{};
-    server::RendererLockstep director_renderer_lockstep{};
-    core::u64 conformance_request{};
-    render::RenderConformanceService director_conformance;
-    std::optional<std::pair<doc::NodeId, core::u64>> pending_asset_commit;
-    core::u64 last_asset_commit_frame{};
-    core::u64 last_asset_commit_digest{};
-    doc::NodeId last_asset_commit_stage{};
-    core::AssetCohort director_asset_cohort{};
-    std::optional<core::u32> asset_waiting_node;
-    core::AssetCohort logged_asset_cohort{};
-    auto autoplay_pending = options.autoplay && !restored_recovered_transport;
-    auto closed = false;
+    return DirectorProject{
+        .pending_project_load = std::move(pending_project_load),
+        .pending_preloaded_project = std::move(pending_preloaded_project),
+        .recent_project_settings_file = std::move(recent_project_settings_file),
+        .recent_project_paths = std::move(recent_project_paths),
+        .project_path = std::move(project_path),
+        .project_message = std::move(project_message),
+        .saved_project_snapshot = std::move(saved_project_snapshot),
+        .project_explicitly_dirty = project_explicitly_dirty,
+        .project_autosave = std::move(project_autosave),
+        .project_recovery = std::move(project_recovery),
+    };
+}
 
-    // The Director previews the whole canvas of the same replicated scene. It
-    // evaluates from its own committed document, so it needs no mailbox; the
-    // model is reset when that document's version changes.
-    scene::SceneModel scene_model;
-    core::u64 scene_version = 0U;
-    bool scene_loaded = false;
-    std::optional<core::u64> cue_version;
-    bool cued_preview{};
-    show::FrameRate cued_rate{};
-
-    // The feed map, evaluated only to report its digest: the Director previews
-    // the whole canvas, not a node's slice, so it does not transform. Reported
-    // so an operator can confirm the Director and every node agree on the map.
-    output::FeedMapModel feed_model;
-    core::u64 feed_version = 0U;
-    bool feed_loaded = false;
-
-    topology::HardwareMapModel hardware_model;
-    core::u64 hardware_version = 0U;
-    bool hardware_loaded = false;
-
-    assets::AssetModel asset_model;
-    assets::AssetRegistry director_asset_registry;
-    assets::AssetRegistry director_playback_asset_registry;
-    core::u64 asset_version = 0U;
-    core::u64 asset_registry_digest = 0U;
-    core::u64 asset_manifest_digest = 0U;
-    bool assets_loaded = false;
-    ProjectAssetAvailability director_asset_availability;
-    std::vector<ChangedLibrarySource> changed_library_sources;
-    std::vector<doc::NodeId> changed_library_assets;
+// What the Preferences panel shows: the stored settings, the ones this run
+// is using, and which arguments displaced a stored value.
+[[nodiscard]] editor::EditorPreferencesState
+director_preferences_view(const PlaybackOptions &options) {
     editor::EditorPreferencesState preferences_view{};
-    // The stored render node password, as its derived key. Saved from the
-    // Preferences panel and applied to the controller without a restart.
-    std::string stored_password_key =
-        options.stored_preferences.lifecycle_password_key;
-    {
-        const auto &stored = options.stored_preferences;
-        const auto &active = options.active_preferences;
-        const auto editor_priority = [](persist::ProxyTranscodePriority value) {
-            switch (value) {
-            case persist::ProxyTranscodePriority::Background:
-                return editor::EditorPreferences::TranscodePriority::Background;
-            case persist::ProxyTranscodePriority::Balanced:
-                return editor::EditorPreferences::TranscodePriority::Balanced;
-            case persist::ProxyTranscodePriority::Fast:
-                return editor::EditorPreferences::TranscodePriority::Fast;
-            }
+    const auto &stored = options.stored_preferences;
+    const auto &active = options.active_preferences;
+    const auto editor_priority = [](persist::ProxyTranscodePriority value) {
+        switch (value) {
+        case persist::ProxyTranscodePriority::Background:
             return editor::EditorPreferences::TranscodePriority::Background;
-        };
-        preferences_view.stored = editor::EditorPreferences{
-            stored.director_listen,
-            stored.show_id,
-            stored.director_epoch,
-            !stored.lifecycle_password_key.empty(),
-            stored.wal_path,
-            stored.proxy_cache_directory,
-            stored.proxy_cache_next_to_source,
-            stored.proxy_cache_gibibytes,
-            stored.output_buffer_frames,
-            stored.output_read_ahead_frames,
-            stored.playback_cache_mebibytes,
-            stored.playback_trail_frames,
-            editor_priority(stored.proxy_transcode_priority)};
-        preferences_view.active = editor::EditorPreferences{
-            active.director_listen,
-            active.show_id,
-            active.director_epoch,
-            !net::lifecycle_key_is_unsecured(options.lifecycle_secret),
-            active.wal_path,
-            active.proxy_cache_directory,
-            active.proxy_cache_next_to_source,
-            active.proxy_cache_gibibytes,
-            active.output_buffer_frames,
-            active.output_read_ahead_frames,
-            active.playback_cache_mebibytes,
-            active.playback_trail_frames,
-            editor_priority(active.proxy_transcode_priority)};
-        // A field is only "overridden" when an argument actually displaced a
-        // stored value; an argument matching the setting is not a conflict.
-        const auto displaced = [](bool from_command_line,
-                                  std::string_view stored_value,
-                                  std::string_view active_value) {
-            return from_command_line && !stored_value.empty() &&
-                   stored_value != active_value;
-        };
-        preferences_view.director_listen_overridden =
-            displaced(options.director_listen_from_command_line,
-                      stored.director_listen, active.director_listen);
-        preferences_view.show_id_overridden = displaced(
-            options.show_id_from_command_line, stored.show_id, active.show_id);
-        preferences_view.director_epoch_overridden =
-            displaced(options.director_epoch_from_command_line,
-                      stored.director_epoch, active.director_epoch);
-        preferences_view.render_node_password_overridden =
-            options.lifecycle_password_from_command_line;
-        preferences_view.wal_path_overridden =
-            displaced(options.wal_path_from_command_line, stored.wal_path,
-                      active.wal_path);
+        case persist::ProxyTranscodePriority::Balanced:
+            return editor::EditorPreferences::TranscodePriority::Balanced;
+        case persist::ProxyTranscodePriority::Fast:
+            return editor::EditorPreferences::TranscodePriority::Fast;
+        }
+        return editor::EditorPreferences::TranscodePriority::Background;
+    };
+    preferences_view.stored = editor::EditorPreferences{
+        stored.director_listen,
+        stored.show_id,
+        stored.director_epoch,
+        !stored.lifecycle_password_key.empty(),
+        stored.wal_path,
+        stored.proxy_cache_directory,
+        stored.proxy_cache_next_to_source,
+        stored.proxy_cache_gibibytes,
+        stored.output_buffer_frames,
+        stored.output_read_ahead_frames,
+        stored.playback_cache_mebibytes,
+        stored.playback_trail_frames,
+        editor_priority(stored.proxy_transcode_priority)};
+    preferences_view.active = editor::EditorPreferences{
+        active.director_listen,
+        active.show_id,
+        active.director_epoch,
+        !net::lifecycle_key_is_unsecured(options.lifecycle_secret),
+        active.wal_path,
+        active.proxy_cache_directory,
+        active.proxy_cache_next_to_source,
+        active.proxy_cache_gibibytes,
+        active.output_buffer_frames,
+        active.output_read_ahead_frames,
+        active.playback_cache_mebibytes,
+        active.playback_trail_frames,
+        editor_priority(active.proxy_transcode_priority)};
+    // A field is only "overridden" when an argument actually displaced a
+    // stored value; an argument matching the setting is not a conflict.
+    const auto displaced = [](bool from_command_line,
+                              std::string_view stored_value,
+                              std::string_view active_value) {
+        return from_command_line && !stored_value.empty() &&
+               stored_value != active_value;
+    };
+    preferences_view.director_listen_overridden =
+        displaced(options.director_listen_from_command_line,
+                  stored.director_listen, active.director_listen);
+    preferences_view.show_id_overridden = displaced(
+        options.show_id_from_command_line, stored.show_id, active.show_id);
+    preferences_view.director_epoch_overridden =
+        displaced(options.director_epoch_from_command_line,
+                  stored.director_epoch, active.director_epoch);
+    preferences_view.render_node_password_overridden =
+        options.lifecycle_password_from_command_line;
+    preferences_view.wal_path_overridden =
+        displaced(options.wal_path_from_command_line, stored.wal_path,
+                  active.wal_path);
+    return preferences_view;
+}
+
+} // namespace
+
+// Start-up builds the show state in the order it needs and stops on the
+// first thing that fails; nothing after the documents are authored can.
+// The show state then runs both of its threads until the show ends, and is
+// torn down in reverse of the order it was built in.
+int run_director_show(cmd::DirectorScheduler &scheduler,
+                      persist::CommandLog &command_log,
+                      persist::FrameDurability frame_durability,
+                      net::DirectorSessionHub &hub,
+                      net::DirectorFrameBarrier &barrier,
+                      net::DirectorSessionService *session_service,
+                      const PlaybackOptions &options,
+                      const volatile std::sig_atomic_t &stop_requested) {
+    // Recovery affects whether either build may author demo fallback content;
+    // it is not a GUI-only project-loading concern.
+    const bool recovered_session =
+        command_log.recovery_report().entry_count != 0U;
+
+    DirectorServices services;
+    if (const PhaseExit exit = open_director_services(options, services)) {
+        return *exit;
+    }
+    std::optional<DirectorClocks> clocks =
+        start_director_clocks(scheduler, options, recovered_session);
+    if (!clocks.has_value()) {
+        return 1;
+    }
+    if (!author_built_in_documents(scheduler, options, recovered_session,
+                                   services.clip_source)) {
+        return 1;
     }
 
-    compositor::CompositorModel compositor_model;
-    core::u64 compositor_version = 0U;
-    bool compositor_loaded = false;
-
+    server::ProxyGenerationService *const proxy_artifacts =
+        services.director_proxy_artifacts.get();
+    const core::u64 interval =
+        status_interval(options, clocks->transport.anchor().rate);
+    // Built member by member in declaration order; the project is opened in
+    // its place in that order, after the linked-scene services and before
+    // the cluster diagnostics.
     DirectorShowLoop loop{
         .scheduler = scheduler,
         .command_log = command_log,
@@ -2565,240 +2369,57 @@ int run_director_show(cmd::DirectorScheduler &scheduler,
         .session_service = session_service,
         .options = options,
         .stop_requested = stop_requested,
-        .presenter = presenter,
-        .director_proxy_generator = director_proxy_generator,
-        .director_proxy_playback = director_proxy_playback,
-        .director_proxy_observations = director_proxy_observations,
-        .tracker_listeners = tracker_listeners,
-        .director_pose_channels = director_pose_channels,
-        .director_pose_predictors = director_pose_predictors,
-        .director_poses_sent = director_poses_sent,
-        .last_replicated_pose_frame = last_replicated_pose_frame,
-        .editor = editor,
-        .lifecycle_controller = lifecycle_controller,
-        .discovery_browser = discovery_browser,
-        .discovery_error = discovery_error,
-        .processor_monitor = processor_monitor,
-        .thumbnail_service = thumbnail_service,
-        .plateset_motion = plateset_motion,
-        .retained_thumbnail_keys = retained_thumbnail_keys,
-        .retained_filmstrip_keys = retained_filmstrip_keys,
-        .library_proxy_runtime = library_proxy_runtime,
-        .next_output_media_projection = next_output_media_projection,
-        .next_editor_refresh = next_editor_refresh,
-        .last_editor_control_frame = last_editor_control_frame,
-        .editor_frame_calls = editor_frame_calls,
-        .workspace_layout_file = workspace_layout_file,
-        .pacer = pacer,
-        .director_clock = director_clock,
-        .director_reference = director_reference,
-        .transport = transport,
-        .tracked = tracked,
-        .operator_commands = operator_commands,
-        .pending_edits = pending_edits,
-        .pending_world_edits = pending_world_edits,
-        .pending_history = pending_history,
-        .pending_seek = pending_seek,
-        .pending_preview_seek = pending_preview_seek,
-        .preview_commands = preview_commands,
-        .stage_edit_request = stage_edit_request,
-        .stage_solo_request = stage_solo_request,
-        .pending_range = pending_range,
-        .pending_show_rate = pending_show_rate,
-        .pending_keys = pending_keys,
-        .pending_key_moves = pending_key_moves,
-        .pending_key_duplicate = pending_key_duplicate,
-        .pending_key_batch = pending_key_batch,
-        .key_scale_preview = key_scale_preview,
-        .pending_project_settings = pending_project_settings,
-        .pending_clip_timings = pending_clip_timings,
-        .pending_clip_splits = pending_clip_splits,
-        .pending_plateset_places = pending_plateset_places,
-        .pending_plateset_swaps = pending_plateset_swaps,
-        .pending_lane_edits = pending_lane_edits,
-        .pending_marker_edits = pending_marker_edits,
-        .pending_cues_armed = pending_cues_armed,
-        .pending_layer_orders = pending_layer_orders,
-        .pending_element_flags = pending_element_flags,
-        .pending_renames = pending_renames,
-        .pending_highlights = pending_highlights,
-        .pending_asset_rescan = pending_asset_rescan,
-        .pending_timeline_edits = pending_timeline_edits,
-        .pending_group_edit = pending_group_edit,
-        .pending_selection_set_edit = pending_selection_set_edit,
-        .pending_mask_edit = pending_mask_edit,
-        .clip_clipboard = clip_clipboard,
-        .linked_clipboard = linked_clipboard,
-        .pending_linked_paste = pending_linked_paste,
-        .pending_clip_paste = pending_clip_paste,
-        .pending_scene_duplicates = pending_scene_duplicates,
-        .key_clipboard = key_clipboard,
-        .pending_key_paste = pending_key_paste,
-        .pending_properties = pending_properties,
-        .pending_generics = pending_generics,
-        .pending_locks = pending_locks,
-        .pending_adds = pending_adds,
-        .pending_asset_imports = pending_asset_imports,
-        .pending_asset_revisions = pending_asset_revisions,
-        .pending_asset_deletes = pending_asset_deletes,
-        .pending_asset_proxy_edits = pending_asset_proxy_edits,
-        .pending_asset_library_edits = pending_asset_library_edits,
-        .pending_source_replacements = pending_source_replacements,
-        .pending_effects = pending_effects,
-        .pending_film_grain_effect_edits = pending_film_grain_effect_edits,
-        .pending_effect_deletes = pending_effect_deletes,
-        .pending_switcher = pending_switcher,
-        .pending_hardware_places = pending_hardware_places,
-        .pending_hardware_moves = pending_hardware_moves,
-        .pending_hardware_links = pending_hardware_links,
-        .pending_hardware_properties = pending_hardware_properties,
-        .pending_hardware_link_regions = pending_hardware_link_regions,
-        .pending_hardware_walls = pending_hardware_walls,
-        .pending_hardware_control_port = pending_hardware_control_port,
-        .pending_hardware_canvas = pending_hardware_canvas,
-        .pending_sync_policy = pending_sync_policy,
-        .pending_hardware_output_binding_edits = pending_hardware_output_binding_edits,
-        .pending_hardware_output_binding_deletes = pending_hardware_output_binding_deletes,
-        .pending_hardware_deletes = pending_hardware_deletes,
-        .pending_feed_map_adds = pending_feed_map_adds,
-        .pending_feed_map_edits = pending_feed_map_edits,
-        .pending_feed_map_deletes = pending_feed_map_deletes,
-        .pending_feed_projection_edits = pending_feed_projection_edits,
-        .pending_feed_organize = pending_feed_organize,
-        .pending_feed_layout = pending_feed_layout,
-        .pending_feed_stage = pending_feed_stage,
-        .pending_feed_surface_adds = pending_feed_surface_adds,
-        .pending_feed_surface_edits = pending_feed_surface_edits,
-        .pending_feed_surface_deletes = pending_feed_surface_deletes,
-        .pending_compositor_adds = pending_compositor_adds,
-        .pending_compositor_moves = pending_compositor_moves,
-        .pending_compositor_clipboard = pending_compositor_clipboard,
-        .pending_compositor_rename = pending_compositor_rename,
-        .pending_compositor_comment = pending_compositor_comment,
-        .pending_compositor_collapse = pending_compositor_collapse,
-        .pending_compositor_bypass = pending_compositor_bypass,
-        .pending_compositor_reorder = pending_compositor_reorder,
-        .compositor_clipboard = compositor_clipboard,
-        .pending_compositor_connect = pending_compositor_connect,
-        .pending_compositor_rewire = pending_compositor_rewire,
-        .pending_compositor_waypoints = pending_compositor_waypoints,
-        .pending_compositor_property = pending_compositor_property,
-        .pending_compositor_delete = pending_compositor_delete,
-        .pending_compositor_gesture = pending_compositor_gesture,
-        .pending_deletes = pending_deletes,
-        .pending_delete_gesture = pending_delete_gesture,
-        .pending_project_save = pending_project_save,
-        .pending_project_load = pending_project_load,
-        .editor_coalescing_policy = editor_coalescing_policy,
-        .pending_editor_coalescing = pending_editor_coalescing,
-        .pending_editor_coalescing_close = pending_editor_coalescing_close,
-        .history_descriptions = history_descriptions,
-        .history_state = history_state,
-        .pending_preloaded_project = pending_preloaded_project,
-        .recent_project_settings_file = recent_project_settings_file,
-        .recent_project_paths = recent_project_paths,
-        .project_path = project_path,
-        .project_message = project_message,
-        .saved_project_snapshot = saved_project_snapshot,
-        .project_explicitly_dirty = project_explicitly_dirty,
-        .project_generation = project_generation,
-        .project_autosave = project_autosave,
-        .project_recovery = project_recovery,
-        .linked_ingest = linked_ingest,
-        .blender_links = blender_links,
-        .blender_store_project = blender_store_project,
-        .blender_link_transactions = blender_link_transactions,
-        .unsaved_blender_name = unsaved_blender_name,
-        .blender_scene_requests = blender_scene_requests,
-        .blender_scene_creating = blender_scene_creating,
-        .blender_associations = blender_associations,
-        .blender_association_root = blender_association_root,
-        .deferred_blender_connect = deferred_blender_connect,
-        .deferred_blender_resync = deferred_blender_resync,
-        .deferred_blender_open = deferred_blender_open,
-        .blender_connection_error = blender_connection_error,
-        .linked_publication = linked_publication,
-        .director_publication_verification = director_publication_verification,
-        .pending_publication_storage = pending_publication_storage,
-        .pending_publication = pending_publication,
-        .pending_publication_cancel = pending_publication_cancel,
-        .pending_publication_rollback = pending_publication_rollback,
-        .publication_staging = publication_staging,
-        .publication_project = publication_project,
-        .publication_activation = publication_activation,
-        .publication_program = publication_program,
-        .publication_message = publication_message,
-        .publication_storage = publication_storage,
-        .publication_message_shown = publication_message_shown,
-        .scene_link_details = scene_link_details,
-        .scene_link_diagnostics = scene_link_diagnostics,
-        .blender_views = blender_views,
-        .listed_scenes = listed_scenes,
-        .blender_scene_states = blender_scene_states,
-        .blender_bound_names = blender_bound_names,
-        .publication_default_storage = publication_default_storage,
-        .linked_ingest_base = linked_ingest_base,
-        .linked_ingest_target = linked_ingest_target,
-        .linked_ingest_project = linked_ingest_project,
-        .linked_ingest_gesture = linked_ingest_gesture,
-        .next_new_node = next_new_node,
-        .rehearsal_mode = rehearsal_mode,
-        .preview_transport = preview_transport,
-        .authored = authored,
-        .interval = interval,
-        .sealed = sealed,
-        .since_status = since_status,
-        .anchors = anchors,
-        .present_failures = present_failures,
-        .configured_cluster_nodes = configured_cluster_nodes,
-        .cluster_configuration_authored = cluster_configuration_authored,
-        .cluster_diagnostics = cluster_diagnostics,
-        .director_sync = director_sync,
-        .director_node_tracking = director_node_tracking,
-        .director_sync_model = director_sync_model,
-        .director_sync_version = director_sync_version,
-        .director_sync_loaded = director_sync_loaded,
-        .observed_local_renderer = observed_local_renderer,
-        .director_renderer_lockstep = director_renderer_lockstep,
-        .conformance_request = conformance_request,
-        .director_conformance = director_conformance,
-        .pending_asset_commit = pending_asset_commit,
-        .last_asset_commit_frame = last_asset_commit_frame,
-        .last_asset_commit_digest = last_asset_commit_digest,
-        .last_asset_commit_stage = last_asset_commit_stage,
-        .director_asset_cohort = director_asset_cohort,
-        .asset_waiting_node = asset_waiting_node,
-        .logged_asset_cohort = logged_asset_cohort,
-        .autoplay_pending = autoplay_pending,
-        .closed = closed,
-        .scene_model = scene_model,
-        .scene_version = scene_version,
-        .scene_loaded = scene_loaded,
-        .cue_version = cue_version,
-        .cued_preview = cued_preview,
-        .cued_rate = cued_rate,
-        .feed_model = feed_model,
-        .feed_version = feed_version,
-        .feed_loaded = feed_loaded,
-        .hardware_model = hardware_model,
-        .hardware_version = hardware_version,
-        .hardware_loaded = hardware_loaded,
-        .asset_model = asset_model,
-        .director_asset_registry = director_asset_registry,
-        .director_playback_asset_registry = director_playback_asset_registry,
-        .asset_version = asset_version,
-        .asset_registry_digest = asset_registry_digest,
-        .asset_manifest_digest = asset_manifest_digest,
-        .assets_loaded = assets_loaded,
-        .director_asset_availability = director_asset_availability,
-        .changed_library_sources = changed_library_sources,
-        .changed_library_assets = changed_library_assets,
-        .preferences_view = preferences_view,
-        .stored_password_key = stored_password_key,
-        .compositor_model = compositor_model,
-        .compositor_version = compositor_version,
-        .compositor_loaded = compositor_loaded,
+        .presentation =
+            {
+                .presenter = std::move(services.presenter),
+                .director_proxy_artifacts =
+                    std::move(services.director_proxy_artifacts),
+                .director_proxy_generator =
+                    std::move(services.director_proxy_generator),
+                .director_proxy_playback =
+                    ProxyPlaybackService{proxy_artifacts},
+            },
+        .camera_tracking = {},
+        .editor_ui =
+            {
+                .editor = std::move(services.editor),
+                .lifecycle_controller = std::move(services.lifecycle_controller),
+                .discovery_browser = std::move(services.discovery_browser),
+                .processor_monitor = std::move(services.processor_monitor),
+                .discovery_error = services.discovery_error,
+                .thumbnail_service = std::move(services.thumbnail_service),
+                .plateset_motion = std::move(services.plateset_motion),
+                .workspace_layout_file =
+                    std::move(services.workspace_layout_file),
+                .preferences_view = director_preferences_view(options),
+                .stored_password_key =
+                    options.stored_preferences.lifecycle_password_key,
+            },
+        .timing =
+            {
+                .pacer = std::move(clocks->pacer),
+                .transport = std::move(clocks->transport),
+                .interval = interval,
+                .autoplay_pending = options.autoplay &&
+                                    !clocks->restored_recovered_transport,
+            },
+        .linked_scenes =
+            {
+                .blender_links =
+                    BlenderLinks{path_utf8(link_resource_directory({}))},
+            },
+        .project = open_director_project(scheduler, options, recovered_session),
+        .cluster_state =
+            {
+                .cluster_diagnostics = ClusterDiagnosticLog{
+                    cluster_diagnostics_path(command_log.path())},
+            },
     };
+    if (!loop.cluster_state.cluster_diagnostics.available()) {
+        std::cerr << "cluster diagnostics unavailable at "
+                  << loop.cluster_state.cluster_diagnostics.path().string()
+                  << '\n';
+    }
     return loop.run();
 }
 
