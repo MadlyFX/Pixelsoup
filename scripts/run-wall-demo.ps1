@@ -51,7 +51,7 @@
 param(
     [string]$Exe = "",
     [int]$Port = 45051,
-    [string]$LifecycleSecretFile = (Join-Path ([IO.Path]::GetTempPath()) 'mediaserver-demo-lifecycle.secret'),
+    [string]$LifecycleSecretFile = (Join-Path ([IO.Path]::GetTempPath()) 'pixelsoup-demo-lifecycle.secret'),
     [int]$LifecyclePortBase = 47840
 )
 

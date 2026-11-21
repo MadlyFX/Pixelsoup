@@ -319,7 +319,7 @@ program_projection_name(const output::OutputMap *map) noexcept {
 [[nodiscard]] std::optional<std::string> choose_project_to_open() {
   const char *const filters[]{"*.mstage"};
   const char *const path = tinyfd_openFileDialog(
-      "Open Media Stage Project", "", 1, filters, "Media Stage projects", 0);
+      "Open Pixelsoup Project", "", 1, filters, "Pixelsoup projects", 0);
   if (path == nullptr) {
     return std::nullopt;
   }
@@ -388,8 +388,8 @@ choose_project_to_save(std::string_view current_path) {
                                     ? std::string{"Untitled.mstage"}
                                     : std::string{current_path};
   const char *const path =
-      tinyfd_saveFileDialog("Save Media Stage Project", suggested.c_str(), 1,
-                            filters, "Media Stage projects");
+      tinyfd_saveFileDialog("Save Pixelsoup Project", suggested.c_str(), 1,
+                            filters, "Pixelsoup projects");
   if (path == nullptr) {
     return std::nullopt;
   }

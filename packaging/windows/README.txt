@@ -1,5 +1,5 @@
-MEDIA SERVER 0.1.0 - WINDOWS X64 TEST BUILD
-===========================================
+PIXELSOUP 0.1.0 - WINDOWS X64 TEST BUILD
+========================================
 
 This is an early test build. Extract the complete folder before launching; the
 DLL files beside pixelsoup.exe are required.

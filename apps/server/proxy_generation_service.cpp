@@ -910,7 +910,7 @@ assets::DerivativeCache* ProxyGenerationService::cache_for(
     try {
         const fs::path root =
             (assets::asset_path_from_source(asset.source).parent_path() /
-             ".mediaserver-proxies")
+             ".pixelsoup-proxies")
                 .lexically_normal();
         if (root.empty() || !root.is_absolute()) {
             error = routed_cache_error(
