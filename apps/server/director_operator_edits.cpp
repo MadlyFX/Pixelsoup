@@ -56,59 +56,59 @@ PhaseExit DirectorShowLoop::apply_scene_edits(OperatorFrame &op) {
     const auto &frame = op.frame;
     auto &scene_edits_locked = op.scene_edits_locked;
     if (scene_edits_locked) {
-        if (!pending_edits.empty() || !pending_world_edits.empty() || !pending_properties.empty() || !pending_generics.empty() || !pending_locks.empty())
-            project_message= StatusMessage::caution("Scene edits wait for the running dissolve to finish.");
-        pending_locks.clear();
-        pending_edits.clear();
-        pending_world_edits.clear();
-        pending_keys.clear();
-        pending_key_moves.clear();
-        pending_key_duplicate.reset();
-        pending_key_batch.reset();
-        key_scale_preview.reset();
-        pending_clip_timings.clear();
-        pending_clip_splits.clear();
-        pending_plateset_places.clear();
-        pending_plateset_swaps.clear();
-        pending_lane_edits.clear();
-        pending_marker_edits.clear();
-        pending_layer_orders.clear();
-        pending_element_flags.clear();
-        pending_renames.clear();
-        pending_highlights.clear();
-        pending_timeline_edits.clear();
-        pending_source_edits.clear();
-        pending_group_edit.reset();
-        pending_selection_set_edit.reset();
-        pending_mask_edit.reset();
-        pending_clip_paste.reset();
-        pending_scene_duplicates.clear();
-        pending_key_paste.reset();
-        pending_project_settings.reset();
-        pending_properties.clear();
-        pending_generics.clear();
-        pending_adds.clear();
-        pending_effects.clear();
-        pending_film_grain_effect_edits.clear();
-        pending_effect_deletes.clear();
-        pending_deletes.clear();
-        pending_compositor_adds.clear();
-        pending_source_replacements.clear();
-        pending_compositor_moves.clear();
-        pending_compositor_clipboard.reset();
-        pending_compositor_rename.reset();
-        pending_compositor_comment.reset();
-        pending_compositor_collapse.reset();
-        pending_compositor_bypass.reset();
-        pending_compositor_reorder.reset();
-        pending_compositor_connect.reset();
-        pending_compositor_rewire.reset();
-        pending_compositor_waypoints.reset();
-        pending_compositor_property.reset();
-        pending_compositor_delete.reset();
-        pending_history.reset();
+        if (!requests.pending_edits.empty() || !requests.pending_world_edits.empty() || !requests.pending_properties.empty() || !requests.pending_generics.empty() || !requests.pending_locks.empty())
+            project.project_message= StatusMessage::caution("Scene edits wait for the running dissolve to finish.");
+        requests.pending_locks.clear();
+        requests.pending_edits.clear();
+        requests.pending_world_edits.clear();
+        requests.pending_keys.clear();
+        requests.pending_key_moves.clear();
+        requests.pending_key_duplicate.reset();
+        requests.pending_key_batch.reset();
+        requests.key_scale_preview.reset();
+        requests.pending_clip_timings.clear();
+        requests.pending_clip_splits.clear();
+        requests.pending_plateset_places.clear();
+        requests.pending_plateset_swaps.clear();
+        requests.pending_lane_edits.clear();
+        requests.pending_marker_edits.clear();
+        requests.pending_layer_orders.clear();
+        requests.pending_element_flags.clear();
+        requests.pending_renames.clear();
+        requests.pending_highlights.clear();
+        requests.pending_timeline_edits.clear();
+        requests.pending_source_edits.clear();
+        requests.pending_group_edit.reset();
+        requests.pending_selection_set_edit.reset();
+        requests.pending_mask_edit.reset();
+        requests.pending_clip_paste.reset();
+        requests.pending_scene_duplicates.clear();
+        requests.pending_key_paste.reset();
+        requests.pending_project_settings.reset();
+        requests.pending_properties.clear();
+        requests.pending_generics.clear();
+        requests.pending_adds.clear();
+        requests.pending_effects.clear();
+        requests.pending_film_grain_effect_edits.clear();
+        requests.pending_effect_deletes.clear();
+        requests.pending_deletes.clear();
+        requests.pending_compositor_adds.clear();
+        requests.pending_source_replacements.clear();
+        requests.pending_compositor_moves.clear();
+        requests.pending_compositor_clipboard.reset();
+        requests.pending_compositor_rename.reset();
+        requests.pending_compositor_comment.reset();
+        requests.pending_compositor_collapse.reset();
+        requests.pending_compositor_bypass.reset();
+        requests.pending_compositor_reorder.reset();
+        requests.pending_compositor_connect.reset();
+        requests.pending_compositor_rewire.reset();
+        requests.pending_compositor_waypoints.reset();
+        requests.pending_compositor_property.reset();
+        requests.pending_compositor_delete.reset();
+        requests.pending_history.reset();
     }
-    for (const auto &edit : pending_locks) {
+    for (const auto &edit : requests.pending_locks) {
         if (!schedule_lock_edit(scheduler, edit, frame)) {
             std::cerr
                 << "could not author an element lock for frame "
@@ -116,24 +116,24 @@ PhaseExit DirectorShowLoop::apply_scene_edits(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_locks.clear();
-    for (const auto &edit : pending_edits) {
+    requests.pending_locks.clear();
+    for (const auto &edit : requests.pending_edits) {
         if (!schedule_scene_edit(scheduler, edit, frame)) {
             std::cerr << "could not author a scene edit for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_edits.clear();
-    for (const auto &edit : pending_world_edits) {
+    requests.pending_edits.clear();
+    for (const auto &edit : requests.pending_world_edits) {
         if (!schedule_world_edit(scheduler, edit, frame)) {
             std::cerr << "could not author a linked placement for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_world_edits.clear();
-    for (const auto &key : pending_keys) {
+    requests.pending_world_edits.clear();
+    for (const auto &key : requests.pending_keys) {
         if (!schedule_key_edit(scheduler, key, frame,
                                coalescing_for(key.gesture))) {
             std::cerr << "could not author a keyframe for frame "
@@ -141,7 +141,7 @@ PhaseExit DirectorShowLoop::apply_scene_edits(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_keys.clear();
+    requests.pending_keys.clear();
     return std::nullopt;
 }
 
@@ -149,19 +149,19 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
     const auto &frame = op.frame;
     // Import is a live path reference plus a metadata-only source
     // revision. No media payload bytes are read on this loop.
-    for (auto &imported : pending_asset_imports) {
+    for (auto &imported : requests.pending_asset_imports) {
         auto prepared =
             prepare_project_asset_import(std::move(imported.asset));
         if (!prepared) {
-            discard_gesture_requests(pending_feed_surface_adds,
+            discard_gesture_requests(requests.pending_feed_surface_adds,
                                      imported.gesture);
-            discard_gesture_requests(pending_feed_surface_edits,
+            discard_gesture_requests(requests.pending_feed_surface_edits,
                                      imported.gesture);
             const std::string_view label =
                 project_asset_import_error_label(
                     prepared.error().code);
-            project_message = StatusMessage::error("ASSET IMPORT FAILED - ");
-            project_message.append(label);
+            project.project_message = StatusMessage::error("ASSET IMPORT FAILED - ");
+            project.project_message.append(label);
             std::cerr << "asset import rejected: " << label << '\n';
             continue;
         }
@@ -169,18 +169,18 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
         PendingAssetImportAuthoring authoring{};
         authoring.gesture = imported.gesture;
         try {
-            extract_gesture_requests(pending_feed_surface_adds,
+            extract_gesture_requests(requests.pending_feed_surface_adds,
                                      imported.gesture,
                                      authoring.surface_adds);
-            extract_gesture_requests(pending_feed_surface_edits,
+            extract_gesture_requests(requests.pending_feed_surface_edits,
                                      imported.gesture,
                                      authoring.surface_edits);
         } catch (const std::bad_alloc &) {
-            discard_gesture_requests(pending_feed_surface_adds,
+            discard_gesture_requests(requests.pending_feed_surface_adds,
                                      imported.gesture);
-            discard_gesture_requests(pending_feed_surface_edits,
+            discard_gesture_requests(requests.pending_feed_surface_edits,
                                      imported.gesture);
-            project_message = StatusMessage::error(
+            project.project_message = StatusMessage::error(
                 "ASSET IMPORT FAILED - NOT ENOUGH MEMORY");
             std::cerr << "could not queue an asset import: "
                          "allocation failed\n";
@@ -196,7 +196,7 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
             std::move(prepared).value(), imported.gesture};
         if (!schedule_asset_import(scheduler, verified, asset_id,
                                    frame)) {
-            project_message = StatusMessage::error(
+            project.project_message = StatusMessage::error(
                 "ASSET IMPORT FAILED - SCHEDULER REJECTED ASSET");
             std::cerr
                 << "could not author a completed asset import "
@@ -241,22 +241,22 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
             }
         }
         if (companion_failed) {
-            project_message = StatusMessage::error(
+            project.project_message = StatusMessage::error(
                 "ASSET IMPORTED - SURFACE UPDATE FAILED");
             std::cerr << "could not author the projection surface "
                          "paired with an asset import for frame "
                       << frame.value() << '\n';
         } else {
-            project_message = "ASSET IMPORTED";
+            project.project_message = "ASSET IMPORTED";
         }
     }
-    pending_asset_imports.clear();
+    requests.pending_asset_imports.clear();
 
     // Accepted changed sources. Fingerprinting is a stat; the editor's
     // workers already did the probing.
     std::size_t revised = 0U;
     std::size_t refused = 0U;
-    for (auto &revision : pending_asset_revisions) {
+    for (auto &revision : requests.pending_asset_revisions) {
         const doc::NodeId id = assets::asset_id(revision.asset);
         auto prepared = prepare_project_asset_import(std::move(revision.asset));
         if (!prepared) {
@@ -284,7 +284,7 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
         ++revised;
     }
     if (revised > 0U || refused > 0U) {
-        project_message =
+        project.project_message =
             refused == 0U
                 ? StatusMessage{std::string{"ACCEPTED "} +
                                 std::to_string(revised) +
@@ -296,7 +296,7 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
                       (refused == 1U ? " SOURCE" : " SOURCES") +
                       " - CHECK THE FILE IS STILL THERE");
     }
-    pending_asset_revisions.clear();
+    requests.pending_asset_revisions.clear();
     return std::nullopt;
 }
 
@@ -306,7 +306,7 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
     // masked base edit for the remaining axes. Schedule that base
     // immediately after its keys so their shared scene transaction
     // stays on top and undoes atomically.
-    for (const auto &request : pending_feed_surface_edits) {
+    for (const auto &request : requests.pending_feed_surface_edits) {
         if (!schedule_feed_surface_edit(scheduler, request,
                                         frame)) {
             std::cerr
@@ -315,8 +315,8 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_feed_surface_edits.clear();
-    for (const auto &moved : pending_key_moves) {
+    requests.pending_feed_surface_edits.clear();
+    for (const auto &moved : requests.pending_key_moves) {
         if (!schedule_key_move(scheduler, moved, frame)) {
             std::cerr
                 << "could not author a keyframe move for frame "
@@ -324,11 +324,11 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_key_moves.clear();
-    if (pending_key_batch.has_value()) {
+    requests.pending_key_moves.clear();
+    if (requests.pending_key_batch.has_value()) {
         const editor::KeyBatchRequest request =
-            std::move(*pending_key_batch);
-        pending_key_batch.reset();
+            std::move(*requests.pending_key_batch);
+        requests.pending_key_batch.reset();
         const std::vector<scene::KeyAddress> selection =
             scene_key_addresses(request.edit.keys);
         scene::KeyEditResult planned = [&]() {
@@ -367,15 +367,15 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
         if (!planned) {
             switch (planned.error()) {
             case scene::KeyEditError::InvalidScale:
-                project_message = StatusMessage::caution("KEY SCALE REJECTED - "
+                project.project_message = StatusMessage::caution("KEY SCALE REJECTED - "
                                   "DENOMINATOR MUST BE POSITIVE");
                 break;
             case scene::KeyEditError::IntegerOverflow:
-                project_message = StatusMessage::caution("KEY EDIT REJECTED - DESTINATION "
+                project.project_message = StatusMessage::caution("KEY EDIT REJECTED - DESTINATION "
                                   "FRAME OVERFLOW");
                 break;
             case scene::KeyEditError::InvalidTangent:
-                project_message = StatusMessage::caution("KEY TANGENT REJECTED - SLOPES MUST BE "
+                project.project_message = StatusMessage::caution("KEY TANGENT REJECTED - SLOPES MUST BE "
                                   "FINITE AND WEIGHTS POSITIVE");
                 break;
             case scene::KeyEditError::AllocationFailed:
@@ -409,24 +409,24 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
                                                key.address.property,
                                                key.address.frame});
             }
-            if (!editor->apply_key_edit_selection(
+            if (!editor_ui.editor->apply_key_edit_selection(
                     request.scene, selection_after)) {
-                project_message = StatusMessage::caution("KEY EDIT APPLIED - LOCAL "
+                project.project_message = StatusMessage::caution("KEY EDIT APPLIED - LOCAL "
                                   "SELECTION COULD NOT BE UPDATED");
             } else {
-                project_message = key_batch_message(
+                project.project_message = key_batch_message(
                     request.edit.action, plan.report);
             }
         }
     }
-    if (pending_key_duplicate.has_value()) {
+    if (requests.pending_key_duplicate.has_value()) {
         try {
             const std::vector<KeyAddress> selection =
-                key_addresses(pending_key_duplicate->selection);
+                key_addresses(requests.pending_key_duplicate->selection);
             auto planned = duplicate_keys(
                 scheduler.projected_document(),
-                pending_key_duplicate->scene, selection,
-                pending_key_duplicate->delta);
+                requests.pending_key_duplicate->scene, selection,
+                requests.pending_key_duplicate->delta);
             if (planned) {
                 const KeyEditReport &report =
                     planned.value().report;
@@ -436,7 +436,7 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
                             planned.value().document,
                             cmd::UndoContextId{2U},
                             cmd::TransactionId{
-                                pending_key_duplicate->transaction},
+                                requests.pending_key_duplicate->transaction},
                             frame);
                     if (!scheduled) {
                         std::cerr
@@ -446,25 +446,25 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
                         return 1;
                     }
                 }
-                project_message = key_operation_message(
+                project.project_message = key_operation_message(
                     "DUPLICATE", report.applied, "APPLIED",
                     report.locked_targets, report.incompatible);
             } else {
-                project_message = StatusMessage::caution(
+                project.project_message = StatusMessage::caution(
                     "KEY DUPLICATE REJECTED - FRAME OUT OF RANGE");
             }
         } catch (const std::bad_alloc &) {
             std::cerr << "could not plan a key duplicate\n";
             return 1;
         }
-        pending_key_duplicate.reset();
+        requests.pending_key_duplicate.reset();
     }
-    if (pending_key_paste.has_value()) {
+    if (requests.pending_key_paste.has_value()) {
         try {
-            auto planned = pending_key_paste->snapshot.paste(
+            auto planned = requests.pending_key_paste->snapshot.paste(
                 scheduler.projected_document(),
-                pending_key_paste->request.scene,
-                pending_key_paste->request.playhead);
+                requests.pending_key_paste->request.scene,
+                requests.pending_key_paste->request.playhead);
             if (planned) {
                 const KeyEditReport &report =
                     planned.value().report;
@@ -474,7 +474,7 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
                             planned.value().document,
                             cmd::UndoContextId{2U},
                             cmd::TransactionId{
-                                pending_key_paste->request
+                                requests.pending_key_paste->request
                                     .transaction},
                             frame);
                     if (!scheduled) {
@@ -485,27 +485,27 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
                         return 1;
                     }
                 }
-                project_message = key_operation_message(
+                project.project_message = key_operation_message(
                     "PASTE", report.applied, "APPLIED",
                     report.locked_targets, report.incompatible);
             } else if (planned.error() == KeyPasteError::Empty) {
-                project_message = StatusMessage::caution("KEY PASTE - CLIPBOARD EMPTY");
+                project.project_message = StatusMessage::caution("KEY PASTE - CLIPBOARD EMPTY");
             } else {
-                project_message = StatusMessage::caution(
+                project.project_message = StatusMessage::caution(
                     "KEY PASTE REJECTED - FRAME OUT OF RANGE");
             }
         } catch (const std::bad_alloc &) {
             std::cerr << "could not plan a key paste\n";
             return 1;
         }
-        pending_key_paste.reset();
+        requests.pending_key_paste.reset();
     }
     return std::nullopt;
 }
 
 PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
     const auto &frame = op.frame;
-    for (const auto &edit : pending_clip_timings) {
+    for (const auto &edit : requests.pending_clip_timings) {
         if (!schedule_clip_timing(scheduler, edit, frame)) {
             std::cerr
                 << "could not author a clip placement for frame "
@@ -513,8 +513,8 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_clip_timings.clear();
-    for (const auto &edit : pending_layer_orders) {
+    requests.pending_clip_timings.clear();
+    for (const auto &edit : requests.pending_layer_orders) {
         const scene::LayerOrderPlacement placement =
             edit.placement == editor::TimelineLayerPlacement::Before
                 ? scene::LayerOrderPlacement::Before
@@ -529,7 +529,7 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
                     << "could not allocate a layer reorder plan\n";
                 return 1;
             }
-            project_message = StatusMessage::caution("LAYER REORDER REJECTED");
+            project.project_message = StatusMessage::caution("LAYER REORDER REJECTED");
             continue;
         }
         const doc::Delta delta = doc::diff(
@@ -546,25 +546,25 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
             }
         }
     }
-    pending_layer_orders.clear();
-    for (const auto &split : pending_clip_splits) {
+    requests.pending_layer_orders.clear();
+    for (const auto &split : requests.pending_clip_splits) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
         }
         const doc::NodeId id{next_new_node++};
         if (!schedule_clip_split(scheduler, split, id, frame,
-                scene::MediaFrameRate{transport.anchor().rate.numerator,
-                                       transport.anchor().rate.denominator})) {
+                scene::MediaFrameRate{timing.transport.anchor().rate.numerator,
+                                       timing.transport.anchor().rate.denominator})) {
             std::cerr << "could not split a clip for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_clip_splits.clear();
-    const scene::MediaFrameRate show_rate{transport.anchor().rate.numerator,
-                                          transport.anchor().rate.denominator};
-    for (const auto &request : pending_plateset_places) {
+    requests.pending_clip_splits.clear();
+    const scene::MediaFrameRate show_rate{timing.transport.anchor().rate.numerator,
+                                          timing.transport.anchor().rate.denominator};
+    for (const auto &request : requests.pending_plateset_places) {
         PlatesetPlacementRequest place{};
         place.scene = request.scene;
         place.plateset = request.plateset;
@@ -583,7 +583,7 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
         auto planned = plan_plateset_placement(scheduler.projected_document(),
                                                place, next_new_node);
         if (!planned) {
-            project_message = StatusMessage::caution(plateset_authoring_error_text(planned.error()));
+            project.project_message = StatusMessage::caution(plateset_authoring_error_text(planned.error()));
             continue;
         }
         next_new_node = std::max(next_new_node, planned.value().next_node);
@@ -594,15 +594,15 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
                       << frame.value() << '\n';
             return 1;
         }
-        project_message =
+        project.project_message =
             planned.value().skipped.empty()
                 ? std::string{"PLATESET PLACED"}
                 : "PLATESET PLACED; " +
                       std::to_string(planned.value().skipped.size()) +
                       " SOCKETS KEPT THEIR WIRES";
     }
-    pending_plateset_places.clear();
-    for (const auto &request : pending_plateset_swaps) {
+    requests.pending_plateset_places.clear();
+    for (const auto &request : requests.pending_plateset_swaps) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
@@ -611,7 +611,7 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
             plan_plateset_swap(scheduler.projected_document(), request.clip,
                                request.plateset, show_rate, next_new_node);
         if (!planned) {
-            project_message = StatusMessage::caution(plateset_authoring_error_text(planned.error()));
+            project.project_message = StatusMessage::caution(plateset_authoring_error_text(planned.error()));
             continue;
         }
         next_new_node = std::max(next_new_node, planned.value().next_node);
@@ -622,14 +622,14 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
                       << '\n';
             return 1;
         }
-        project_message =
+        project.project_message =
             planned.value().unmatched.empty()
                 ? std::string{"TAKE SWAPPED"}
                 : "TAKE SWAPPED; " +
                       std::to_string(planned.value().unmatched.size()) +
                       " SCREENS HAVE NO PLATE IN THIS SET";
     }
-    pending_plateset_swaps.clear();
+    requests.pending_plateset_swaps.clear();
     return std::nullopt;
 }
 
@@ -638,7 +638,7 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
     // Mute and lock are one boolean on the element's own node,
     // so they need no planner - but they do need the same undo
     // grouping, which the shared gesture id gives them.
-    for (const auto &edit : pending_element_flags) {
+    for (const auto &edit : requests.pending_element_flags) {
         const auto *const existing =
             scheduler.projected_document().get(edit.element);
         if (existing == nullptr) {
@@ -677,11 +677,11 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_element_flags.clear();
+    requests.pending_element_flags.clear();
     // A rename is one string on the node's own record. Each node
     // type keeps its name under its own property, so the one
     // in-place field in every list writes the right one.
-    for (const auto &edit : pending_renames) {
+    for (const auto &edit : requests.pending_renames) {
         const auto *const existing =
             scheduler.projected_document().get(edit.node);
         if (existing == nullptr || edit.name.empty()) {
@@ -711,10 +711,10 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_renames.clear();
+    requests.pending_renames.clear();
     // A Scene panel highlight is one palette index on each node's own
     // record, every selected node in one undo step; None removes it.
-    for (const auto &edit : pending_highlights) {
+    for (const auto &edit : requests.pending_highlights) {
         if (edit.color.has_value() &&
             *edit.color >= scene::timeline_marker_colors) {
             continue;
@@ -754,8 +754,8 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_highlights.clear();
-    for (const auto &edit : pending_lane_edits) {
+    requests.pending_highlights.clear();
+    for (const auto &edit : requests.pending_lane_edits) {
         LaneAuthorAction action{};
         switch (edit.action) {
         case editor::TimelineLaneAction::Create:
@@ -800,8 +800,8 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
             LaneAuthorRequest{
                 action, edit.scene, edit.lane, edit.destination, edit.name,
                 edit.frame,
-                scene::MediaFrameRate{transport.anchor().rate.numerator,
-                                      transport.anchor().rate.denominator}},
+                scene::MediaFrameRate{timing.transport.anchor().rate.numerator,
+                                      timing.transport.anchor().rate.denominator}},
             next_new_node);
         if (!planned) {
             // Stale selection and a lane becoming non-empty are
@@ -809,26 +809,26 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
             // anything, so history and redo remain untouched.
             switch (planned.error()) {
             case LaneAuthorError::NonEmptyLane:
-                project_message = StatusMessage::caution("TRACK DELETE REJECTED - TRACK IS NOT EMPTY");
+                project.project_message = StatusMessage::caution("TRACK DELETE REJECTED - TRACK IS NOT EMPTY");
                 break;
             case LaneAuthorError::Locked:
-                project_message = StatusMessage::caution(
+                project.project_message = StatusMessage::caution(
                     "TRACK SPLIT REJECTED - UNLOCK THE TRACK AND ITS CLIPS");
                 break;
             case LaneAuthorError::NothingToSplit:
-                project_message = StatusMessage::caution("TRACK SPLIT REJECTED - CUT WHERE THE "
+                project.project_message = StatusMessage::caution("TRACK SPLIT REJECTED - CUT WHERE THE "
                                   "TRACK HAS CLIPS ON BOTH SIDES");
                 break;
             case LaneAuthorError::LaneLimit:
-                project_message = StatusMessage::caution(
+                project.project_message = StatusMessage::caution(
                     "TRACK EDIT REJECTED - THE SCENE HOLDS THE MOST TRACKS");
                 break;
             case LaneAuthorError::VehicleTrack:
-                project_message = StatusMessage::caution("TRACK SPLIT REJECTED - CUT A VEHICLE "
+                project.project_message = StatusMessage::caution("TRACK SPLIT REJECTED - CUT A VEHICLE "
                                   "TRACK'S TAKE WITH THE RAZOR");
                 break;
             default:
-                project_message = StatusMessage::caution("TRACK EDIT REJECTED");
+                project.project_message = StatusMessage::caution("TRACK EDIT REJECTED");
                 break;
             }
             continue;
@@ -849,8 +849,8 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
         }
         next_new_node = planned.value().next_node;
     }
-    pending_lane_edits.clear();
-    for (const auto &edit : pending_marker_edits) {
+    requests.pending_lane_edits.clear();
+    for (const auto &edit : requests.pending_marker_edits) {
         MarkerAuthorAction action{};
         switch (edit.action) {
         case editor::TimelineMarkerAction::Create:
@@ -870,7 +870,7 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
         if (!planned) {
             // A cue deleted on one surface while another still
             // showed it is a benign race; nothing was authored.
-            project_message = StatusMessage::caution(
+            project.project_message = StatusMessage::caution(
                 planned.error() == MarkerAuthorError::MarkerLimit
                     ? "CUE REJECTED - THE SCENE HOLDS THE MOST "
                       "MARKERS IT CAN"
@@ -894,16 +894,16 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
         }
         next_new_node = planned.value().next_node;
     }
-    pending_marker_edits.clear();
+    requests.pending_marker_edits.clear();
     return std::nullopt;
 }
 
 PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFrame &op) {
     const auto &frame = op.frame;
-    if (pending_group_edit.has_value()) {
+    if (requests.pending_group_edit.has_value()) {
         const editor::GroupEditIntent request =
-            std::move(*pending_group_edit);
-        pending_group_edit.reset();
+            std::move(*requests.pending_group_edit);
+        requests.pending_group_edit.reset();
         core::Result<scene::GroupEditPlan, scene::GroupEditError>
             planned =
                 request.action == editor::GroupEditAction::Group
@@ -941,7 +941,7 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
                           scheduler.projected_document(),
                           request.scene, request.group);
         if (!planned) {
-            project_message = StatusMessage::caution(group_edit_error_message(
+            project.project_message = StatusMessage::caution(group_edit_error_message(
                 request.action, planned.error()));
         } else {
             const doc::Delta delta =
@@ -964,30 +964,30 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
                 next_new_node =
                     std::max(next_new_node,
                              planned.value().group.value() + 1U);
-                project_message = "GROUP CREATED";
+                project.project_message = "GROUP CREATED";
             } else if (request.action == editor::GroupEditAction::Create) {
                 next_new_node =
                     std::max(next_new_node,
                              planned.value().group.value() + 1U);
-                project_message =
+                project.project_message =
                     request.kind == scene::GroupKind::VehicleProcess
                         ? "VEHICLE PROCESS GROUP CREATED"
                         : "GROUP CREATED";
             } else if (request.action ==
                        editor::GroupEditAction::MoveInto) {
-                project_message = request.group != doc::NodeId{}
+                project.project_message = request.group != doc::NodeId{}
                                       ? "MOVED INTO GROUP"
                                       : "MOVED TO TOP LEVEL";
             } else {
-                project_message =
+                project.project_message =
                     "GROUP REMOVED; CHILDREN PRESERVED";
             }
         }
     }
-    if (pending_selection_set_edit.has_value()) {
+    if (requests.pending_selection_set_edit.has_value()) {
         const editor::SelectionSetEditIntent request =
-            std::move(*pending_selection_set_edit);
-        pending_selection_set_edit.reset();
+            std::move(*requests.pending_selection_set_edit);
+        requests.pending_selection_set_edit.reset();
         const scene::SelectionSetPlanResult planned = [&]() {
             switch (request.action) {
             case editor::SelectionSetEditAction::Create:
@@ -1020,7 +1020,7 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
                     request.set});
         }();
         if (!planned) {
-            project_message = StatusMessage::caution(selection_set_error_message(
+            project.project_message = StatusMessage::caution(selection_set_error_message(
                 request.action, planned.error()));
         } else {
             const doc::Delta delta =
@@ -1050,32 +1050,32 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
             }
             switch (request.action) {
             case editor::SelectionSetEditAction::Create:
-                project_message =
+                project.project_message =
                     "SELECTION SET SAVED - " +
                     std::to_string(planned.value().members.size()) +
                     " MEMBERS";
                 break;
             case editor::SelectionSetEditAction::ReplaceMembers:
-                project_message =
+                project.project_message =
                     "SELECTION SET REPLACED - " +
                     std::to_string(planned.value().members.size()) +
                     " MEMBERS";
                 break;
             case editor::SelectionSetEditAction::Rename:
-                project_message = "SELECTION SET RENAMED";
+                project.project_message = "SELECTION SET RENAMED";
                 break;
             case editor::SelectionSetEditAction::Delete:
-                project_message = "SELECTION SET DELETED";
+                project.project_message = "SELECTION SET DELETED";
                 break;
             case editor::SelectionSetEditAction::Recall:
                 break;
             }
         }
     }
-    if (pending_mask_edit.has_value()) {
+    if (requests.pending_mask_edit.has_value()) {
         const editor::MaskEditIntent request =
-            std::move(*pending_mask_edit);
-        pending_mask_edit.reset();
+            std::move(*requests.pending_mask_edit);
+        requests.pending_mask_edit.reset();
         auto planned = plan_mask_edit_integration(
             scheduler.projected_document(), request, next_new_node);
         if (!planned) {
@@ -1085,7 +1085,7 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
                     << "could not allocate a mask authoring plan\n";
                 return 1;
             }
-            project_message = StatusMessage::caution(
+            project.project_message = StatusMessage::caution(
                 mask_edit_error_message(planned.error().code));
         } else {
             const doc::Delta delta =
@@ -1106,12 +1106,12 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
                 }
             }
             next_new_node = planned.value().next_node;
-            project_message = "MASK EDIT APPLIED";
+            project.project_message = "MASK EDIT APPLIED";
             // A mask drawn on the picture is selected once the editor has
             // it, so its handles are there to refine it with.
             if (const auto *const drawn =
                     std::get_if<editor::MaskDrawIntent>(&request.request)) {
-                static_cast<void>(editor->apply_mask_selection(
+                static_cast<void>(editor_ui.editor->apply_mask_selection(
                     drawn->scene, drawn->target, planned.value().mask));
             }
         }
@@ -1122,35 +1122,35 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
 PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
     const auto &frame = op.frame;
     for (const editor::TimelineEditIntent &request :
-         pending_timeline_edits) {
+         requests.pending_timeline_edits) {
         scene::SceneModel current_model;
         current_model.reset(scheduler.projected_document());
         const std::vector<scene::ClipPlacement> current_clips =
             current_model.clips(request.scene);
         auto planned = plan_timeline_edit_integration(
             scheduler.projected_document(), current_clips, request,
-            clip_clipboard, next_new_node);
+            clipboards.clip_clipboard, next_new_node);
         if (!planned) {
             switch (planned.error()) {
             case TimelineEditIntegrationError::
                 ClipboardIncompatible:
-                project_message = StatusMessage::caution(
+                project.project_message = StatusMessage::caution(
                     "TIMELINE EDIT REJECTED - CLIPBOARD "
                     "MUST "
                     "CONTAIN ONE SOURCE TRACK");
                 break;
             case TimelineEditIntegrationError::
                 TargetLaneUnavailable:
-                project_message = StatusMessage::caution("TIMELINE EDIT REJECTED - TARGET "
+                project.project_message = StatusMessage::caution("TIMELINE EDIT REJECTED - TARGET "
                                   "TRACK IS LOCKED OR STALE");
                 break;
             case TimelineEditIntegrationError::TimelineRejected:
             case TimelineEditIntegrationError::AuthoringRejected:
-                project_message = StatusMessage::caution("TIMELINE EDIT REJECTED - CLIPS "
+                project.project_message = StatusMessage::caution("TIMELINE EDIT REJECTED - CLIPS "
                                   "OR HANDLES CHANGED");
                 break;
             case TimelineEditIntegrationError::PasteRejected:
-                project_message = StatusMessage::caution("TIMELINE EDIT REJECTED - "
+                project.project_message = StatusMessage::caution("TIMELINE EDIT REJECTED - "
                                   "CLIPBOARD PASTE FAILED");
                 break;
             case TimelineEditIntegrationError::AllocationFailed:
@@ -1175,19 +1175,19 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
             }
         }
         next_new_node = planned.value().next_node;
-        project_message = "TIMELINE EDIT APPLIED";
+        project.project_message = "TIMELINE EDIT APPLIED";
     }
-    pending_timeline_edits.clear();
+    requests.pending_timeline_edits.clear();
     // The Asset Viewer's ranges: each a whole-source Library add of its asset,
     // trimmed to the range and pasted the way a clipboard Insert or
     // Overwrite is, then selected so the next keystroke acts on it.
-    for (const editor::SourceRangeEditIntent &request : pending_source_edits) {
+    for (const editor::SourceRangeEditIntent &request : requests.pending_source_edits) {
         const assets::Asset *const found =
-            director_asset_registry.asset(request.asset);
+            asset_state.director_asset_registry.asset(request.asset);
         const auto *const media =
             found != nullptr ? std::get_if<assets::MediaAsset>(found) : nullptr;
         if (media == nullptr) {
-            project_message = StatusMessage::caution(
+            project.project_message = StatusMessage::caution(
                 "ASSET VIEWER EDIT REJECTED - ASSET IS NOT IN THE LIBRARY");
             continue;
         }
@@ -1218,19 +1218,19 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
         if (!planned) {
             switch (planned.error()) {
             case SourceRangeEditError::NotProbed:
-                project_message = StatusMessage::caution(
+                project.project_message = StatusMessage::caution(
                     "ASSET VIEWER EDIT REJECTED - SOURCE NOT PROBED");
                 break;
             case SourceRangeEditError::RangeOutsideSource:
-                project_message = StatusMessage::caution(
+                project.project_message = StatusMessage::caution(
                     "ASSET VIEWER EDIT REJECTED - RANGE OUTSIDE THE SOURCE");
                 break;
             case SourceRangeEditError::TargetLaneUnavailable:
-                project_message = StatusMessage::caution("ASSET VIEWER EDIT REJECTED - TARGET "
+                project.project_message = StatusMessage::caution("ASSET VIEWER EDIT REJECTED - TARGET "
                                   "TRACK IS LOCKED OR STALE");
                 break;
             case SourceRangeEditError::TimelineRejected:
-                project_message = StatusMessage::caution("ASSET VIEWER EDIT REJECTED - CLIPS "
+                project.project_message = StatusMessage::caution("ASSET VIEWER EDIT REJECTED - CLIPS "
                                   "OR HANDLES CHANGED");
                 break;
             case SourceRangeEditError::AllocationFailed:
@@ -1251,7 +1251,7 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
                           << frame.value() << '\n';
                 return 1;
             }
-            history_descriptions.name(
+            editor_ui.history_descriptions.name(
                 scene_undo_context, cmd::TransactionId{request.transaction},
                 request.mode == editor::SourceEditMode::Insert
                     ? "Insert from Asset Viewer"
@@ -1266,28 +1266,28 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
                 placed.push_back(created.id);
             }
         }
-        static_cast<void>(editor->apply_selection_set_recall(
+        static_cast<void>(editor_ui.editor->apply_selection_set_recall(
             request.scene, placed,
             placed.empty() ? std::nullopt
                            : std::optional<doc::NodeId>{placed.front()}));
-        project_message =
+        project.project_message =
             request.mode == editor::SourceEditMode::Insert
                 ? "ASSET VIEWER RANGE INSERTED"
             : request.mode == editor::SourceEditMode::Overwrite
                 ? "ASSET VIEWER RANGE OVERWRITTEN"
                 : "ASSET VIEWER RANGE APPENDED";
     }
-    pending_source_edits.clear();
-    if (pending_clip_paste.has_value()) {
-        auto planned = pending_clip_paste->snapshot.paste(
+    requests.pending_source_edits.clear();
+    if (requests.pending_clip_paste.has_value()) {
+        auto planned = requests.pending_clip_paste->snapshot.paste(
             scheduler.projected_document(),
-            pending_clip_paste->request.scene,
-            pending_clip_paste->request.playhead, next_new_node);
+            requests.pending_clip_paste->request.scene,
+            requests.pending_clip_paste->request.playhead, next_new_node);
         if (planned) {
             auto scheduled = scheduler.schedule_document_replace(
                 planned.value().document, cmd::UndoContextId{2U},
                 cmd::TransactionId{
-                    pending_clip_paste->request.transaction},
+                    requests.pending_clip_paste->request.transaction},
                 frame);
             if (!scheduled) {
                 std::cerr
@@ -1295,9 +1295,9 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
                     << frame.value() << '\n';
                 return 1;
             }
-            history_descriptions.name(
+            editor_ui.history_descriptions.name(
                 scene_undo_context,
-                cmd::TransactionId{pending_clip_paste->request.transaction},
+                cmd::TransactionId{requests.pending_clip_paste->request.transaction},
                 "Paste clips");
             next_new_node = planned.value().next_node;
         } else if (planned.error() != ClipPasteError::Empty &&
@@ -1307,10 +1307,10 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
                 << "ignored invalid clip clipboard paste (code "
                 << static_cast<unsigned>(planned.error()) << ")\n";
         }
-        pending_clip_paste.reset();
+        requests.pending_clip_paste.reset();
     }
     for (const editor::SceneDuplicateRequest &request :
-         pending_scene_duplicates) {
+         requests.pending_scene_duplicates) {
         // In place, before the drag that carries the originals away lands.
         auto planned = duplicate_in_place(scheduler.projected_document(),
                                           request.selection, next_new_node);
@@ -1324,7 +1324,7 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
                       << frame.value() << '\n';
             return 1;
         }
-        history_descriptions.name(
+        editor_ui.history_descriptions.name(
             scene_undo_context, cmd::TransactionId{request.transaction},
             request.selection.size() == 1U
                 ? std::string{"Duplicate 1 item"}
@@ -1332,31 +1332,31 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
                       " items");
         next_new_node = planned->next_node;
     }
-    pending_scene_duplicates.clear();
-    if (pending_project_settings.has_value()) {
+    requests.pending_scene_duplicates.clear();
+    if (requests.pending_project_settings.has_value()) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
         }
         const doc::NodeId id{next_new_node};
         if (!schedule_project_settings(
-                scheduler, *pending_project_settings, id, frame)) {
+                scheduler, *requests.pending_project_settings, id, frame)) {
             std::cerr
                 << "could not author project settings for frame "
                 << frame.value() << '\n';
             return 1;
         }
-        if (pending_project_settings->node == doc::NodeId{}) {
+        if (requests.pending_project_settings->node == doc::NodeId{}) {
             ++next_new_node;
         }
-        pending_project_settings.reset();
+        requests.pending_project_settings.reset();
     }
     return std::nullopt;
 }
 
 PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op) {
     const auto &frame = op.frame;
-    for (const auto &edit : pending_properties) {
+    for (const auto &edit : requests.pending_properties) {
         if (!schedule_property_edit(scheduler, edit, frame,
                                     coalescing_for(edit.gesture))) {
             std::cerr
@@ -1365,8 +1365,8 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
             return 1;
         }
     }
-    pending_properties.clear();
-    for (const auto &edit : pending_generics) {
+    requests.pending_properties.clear();
+    for (const auto &edit : requests.pending_generics) {
         // Why a linked scene refused the edit, when it did.
         std::string refusal;
         if (!schedule_generic_edit(scheduler, edit, frame,
@@ -1377,10 +1377,10 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
             return 1;
         }
         if (!refusal.empty()) {
-            project_message = StatusMessage::caution(std::move(refusal));
+            project.project_message = StatusMessage::caution(std::move(refusal));
         }
     }
-    pending_generics.clear();
+    requests.pending_generics.clear();
     const auto fresh_id = [&]() {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
@@ -1388,7 +1388,7 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
         }
         return doc::NodeId{next_new_node++};
     };
-    for (const auto &add : pending_adds) {
+    for (const auto &add : requests.pending_adds) {
         const doc::NodeId id = fresh_id();
         // An asset dropped on a Compositor port lands in the graph's history,
         // with the Scene Layer and wire made for it, so one Undo in the
@@ -1401,8 +1401,8 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
             // undo together.
             auto planned = plan_shape_card(
                 scheduler.projected_document(),
-                make_added_node(id, add, transport.anchor().rate,
-                                scene_model.renderer_settings()
+                make_added_node(id, add, timing.transport.anchor().rate,
+                                models.scene_model.renderer_settings()
                                     .icvfx.camera_defaults),
                 add.scene, *add.mask, next_new_node);
             if (!planned) {
@@ -1411,7 +1411,7 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
                     std::cerr << "could not allocate a drawn shape\n";
                     return 1;
                 }
-                project_message = StatusMessage::caution(
+                project.project_message = StatusMessage::caution(
                     mask_edit_error_message(planned.error().code));
                 continue;
             }
@@ -1425,8 +1425,8 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
             next_new_node = planned.value().next_node;
         } else if (!schedule_add(
                 scheduler, add, id, frame,
-                transport.anchor().rate,
-                scene_model.renderer_settings()
+                timing.transport.anchor().rate,
+                models.scene_model.renderer_settings()
                     .icvfx.camera_defaults, context)) {
             std::cerr
                 << "could not author an element add for frame "
@@ -1436,7 +1436,7 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
         if (add.select) {
             const doc::NodeId made[]{id};
             static_cast<void>(
-                editor->apply_selection_set_recall(add.scene, made, id));
+                editor_ui.editor->apply_selection_set_recall(add.scene, made, id));
         }
         if (add.graph_layer.has_value()) {
             editor::CompositorAddIntent layer = *add.graph_layer;
@@ -1457,24 +1457,24 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
             }
         }
     }
-    pending_adds.clear();
-    for (const auto &request : pending_asset_deletes) {
+    requests.pending_adds.clear();
+    for (const auto &request : requests.pending_asset_deletes) {
         if (!schedule_asset_delete(scheduler, request, frame)) {
             std::cerr << "could not delete an asset for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_asset_deletes.clear();
-    for (const auto &request : pending_source_replacements) {
+    requests.pending_asset_deletes.clear();
+    for (const auto &request : requests.pending_source_replacements) {
         if (!schedule_source_replacement(scheduler, request, frame)) {
             std::cerr << "could not replace an object source for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_source_replacements.clear();
-    for (const auto &request : pending_asset_proxy_edits) {
+    requests.pending_source_replacements.clear();
+    for (const auto &request : requests.pending_asset_proxy_edits) {
         if (!schedule_asset_proxy_edit(scheduler, request, frame)) {
             std::cerr << "could not author an asset proxy policy "
                          "for frame "
@@ -1482,8 +1482,8 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
             return 1;
         }
     }
-    pending_asset_proxy_edits.clear();
-    for (const auto &request : pending_asset_library_edits) {
+    requests.pending_asset_proxy_edits.clear();
+    for (const auto &request : requests.pending_asset_library_edits) {
         doc::NodeId folder{};
         if (request.edit.kind == assets::LibraryEdit::Kind::CreateFolder ||
             request.edit.kind ==
@@ -1496,15 +1496,15 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
         }
         if (!schedule_asset_library_edit(
                 scheduler, request, folder, frame,
-                scene::MediaFrameRate{transport.anchor().rate.numerator,
-                                      transport.anchor().rate.denominator})) {
+                scene::MediaFrameRate{timing.transport.anchor().rate.numerator,
+                                      timing.transport.anchor().rate.denominator})) {
             std::cerr << "could not author a Library edit for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_asset_library_edits.clear();
-    for (const auto &effect : pending_effects) {
+    requests.pending_asset_library_edits.clear();
+    for (const auto &effect : requests.pending_effects) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
@@ -1516,8 +1516,8 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
             return 1;
         }
     }
-    pending_effects.clear();
-    for (const auto &request : pending_film_grain_effect_edits) {
+    requests.pending_effects.clear();
+    for (const auto &request : requests.pending_film_grain_effect_edits) {
         if (!schedule_film_grain_effect_edit(
                 scheduler, request, frame,
                 coalescing_for(request.gesture))) {
@@ -1527,21 +1527,21 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
             return 1;
         }
     }
-    pending_film_grain_effect_edits.clear();
-    for (const auto &request : pending_effect_deletes) {
+    requests.pending_film_grain_effect_edits.clear();
+    for (const auto &request : requests.pending_effect_deletes) {
         if (!schedule_effect_delete(scheduler, request, frame)) {
             std::cerr << "could not delete an effect for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_effect_deletes.clear();
+    requests.pending_effect_deletes.clear();
     return std::nullopt;
 }
 
 PhaseExit DirectorShowLoop::apply_hardware_requests(OperatorFrame &op) {
     const auto &frame = op.frame;
-    for (const auto &request : pending_hardware_places) {
+    for (const auto &request : requests.pending_hardware_places) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
@@ -1555,8 +1555,8 @@ PhaseExit DirectorShowLoop::apply_hardware_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_hardware_places.clear();
-    for (const auto &request : pending_hardware_moves) {
+    requests.pending_hardware_places.clear();
+    for (const auto &request : requests.pending_hardware_moves) {
         if (!schedule_hardware_move(scheduler, request, frame)) {
             std::cerr
                 << "could not author a hardware move for frame "
@@ -1564,8 +1564,8 @@ PhaseExit DirectorShowLoop::apply_hardware_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_hardware_moves.clear();
-    for (const auto &edit : pending_hardware_properties) {
+    requests.pending_hardware_moves.clear();
+    for (const auto &edit : requests.pending_hardware_properties) {
         if (!schedule_hardware_property(scheduler, edit, frame)) {
             std::cerr
                 << "could not author hardware properties for frame "
@@ -1573,16 +1573,16 @@ PhaseExit DirectorShowLoop::apply_hardware_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_hardware_properties.clear();
-    for (const auto &edit : pending_hardware_link_regions) {
+    requests.pending_hardware_properties.clear();
+    for (const auto &edit : requests.pending_hardware_link_regions) {
         if (!schedule_hardware_link_region(scheduler, edit, frame)) {
             std::cerr << "could not author a cable region for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_hardware_link_regions.clear();
-    for (const auto &request : pending_hardware_walls) {
+    requests.pending_hardware_link_regions.clear();
+    for (const auto &request : requests.pending_hardware_walls) {
         std::vector<doc::NodeId> ids;
         ids.reserve(request.walls.size() * 2U);
         for (std::size_t index = 0U; index < request.walls.size() * 2U;
@@ -1599,48 +1599,48 @@ PhaseExit DirectorShowLoop::apply_hardware_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_hardware_walls.clear();
-    if (pending_hardware_control_port.has_value()) {
+    requests.pending_hardware_walls.clear();
+    if (requests.pending_hardware_control_port.has_value()) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
         }
         const doc::NodeId id{next_new_node++};
         if (!schedule_hardware_control_port(
-                scheduler, *pending_hardware_control_port, id,
+                scheduler, *requests.pending_hardware_control_port, id,
                 frame)) {
             std::cerr << "could not author hardware control "
                          "settings for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_hardware_control_port.reset();
+        requests.pending_hardware_control_port.reset();
     }
-    if (pending_hardware_canvas.has_value()) {
-        if (!schedule_hardware_canvas(scheduler, *pending_hardware_canvas,
+    if (requests.pending_hardware_canvas.has_value()) {
+        if (!schedule_hardware_canvas(scheduler, *requests.pending_hardware_canvas,
                                       frame)) {
             std::cerr << "could not author the scene canvas for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_hardware_canvas.reset();
+        requests.pending_hardware_canvas.reset();
     }
-    if (pending_sync_policy.has_value()) {
+    if (requests.pending_sync_policy.has_value()) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
         }
         const doc::NodeId id{next_new_node++};
-        if (!schedule_sync_policy(scheduler, *pending_sync_policy,
+        if (!schedule_sync_policy(scheduler, *requests.pending_sync_policy,
                                   id, frame)) {
             std::cerr << "could not author the sync policy for "
                          "frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_sync_policy.reset();
+        requests.pending_sync_policy.reset();
     }
-    for (const auto &edit : pending_hardware_output_binding_edits) {
+    for (const auto &edit : requests.pending_hardware_output_binding_edits) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
@@ -1654,9 +1654,9 @@ PhaseExit DirectorShowLoop::apply_hardware_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_hardware_output_binding_edits.clear();
+    requests.pending_hardware_output_binding_edits.clear();
     for (const auto &request :
-         pending_hardware_output_binding_deletes) {
+         requests.pending_hardware_output_binding_deletes) {
         if (!schedule_hardware_output_binding_delete(
                 scheduler, request, frame)) {
             std::cerr << "could not remove an output binding for "
@@ -1665,8 +1665,8 @@ PhaseExit DirectorShowLoop::apply_hardware_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_hardware_output_binding_deletes.clear();
-    for (const auto &request : pending_hardware_links) {
+    requests.pending_hardware_output_binding_deletes.clear();
+    for (const auto &request : requests.pending_hardware_links) {
         if (!schedule_hardware_link_replace(scheduler, request, frame)) {
             std::cerr << "could not move a hardware link for frame "
                       << frame.value() << '\n';
@@ -1728,26 +1728,26 @@ PhaseExit DirectorShowLoop::apply_hardware_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_hardware_links.clear();
-    for (const auto &request : pending_hardware_deletes) {
+    requests.pending_hardware_links.clear();
+    for (const auto &request : requests.pending_hardware_deletes) {
         if (!schedule_hardware_delete(scheduler, request, frame)) {
             std::cerr << "could not delete hardware for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_hardware_deletes.clear();
+    requests.pending_hardware_deletes.clear();
     return std::nullopt;
 }
 
 PhaseExit DirectorShowLoop::apply_feed_map_requests(OperatorFrame &op) {
     const auto &frame = op.frame;
-    if (pending_feed_layout.has_value()) {
+    if (requests.pending_feed_layout.has_value()) {
         // Build from hardware: the canvas, then every planned viewport, in
         // the request's one transaction so one undo takes it all back.
         const editor::FeedLayoutRequest request =
-            std::move(*pending_feed_layout);
-        pending_feed_layout.reset();
+            std::move(*requests.pending_feed_layout);
+        requests.pending_feed_layout.reset();
         if (!request.plan.empty()) {
             if (!schedule_hardware_canvas(
                     scheduler,
@@ -1775,10 +1775,10 @@ PhaseExit DirectorShowLoop::apply_feed_map_requests(OperatorFrame &op) {
             }
         }
     }
-    if (pending_feed_stage.has_value()) {
+    if (requests.pending_feed_stage.has_value()) {
         const editor::FeedStageEditRequest request =
-            std::move(*pending_feed_stage);
-        pending_feed_stage.reset();
+            std::move(*requests.pending_feed_stage);
+        requests.pending_feed_stage.reset();
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
@@ -1796,7 +1796,7 @@ PhaseExit DirectorShowLoop::apply_feed_map_requests(OperatorFrame &op) {
             ++next_new_node;
         }
     }
-    for (const auto &request : pending_feed_surface_adds) {
+    for (const auto &request : requests.pending_feed_surface_adds) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
@@ -1824,8 +1824,8 @@ PhaseExit DirectorShowLoop::apply_feed_map_requests(OperatorFrame &op) {
             }
         }
     }
-    pending_feed_surface_adds.clear();
-    for (const auto &request : pending_feed_map_adds) {
+    requests.pending_feed_surface_adds.clear();
+    for (const auto &request : requests.pending_feed_map_adds) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
@@ -1837,8 +1837,8 @@ PhaseExit DirectorShowLoop::apply_feed_map_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_feed_map_adds.clear();
-    for (const auto &edit : pending_feed_map_edits) {
+    requests.pending_feed_map_adds.clear();
+    for (const auto &edit : requests.pending_feed_map_edits) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
@@ -1851,8 +1851,8 @@ PhaseExit DirectorShowLoop::apply_feed_map_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_feed_map_edits.clear();
-    for (const auto &edit : pending_feed_projection_edits) {
+    requests.pending_feed_map_edits.clear();
+    for (const auto &edit : requests.pending_feed_projection_edits) {
         if (!schedule_feed_projection_edit(scheduler, edit,
                                            frame)) {
             std::cerr
@@ -1861,8 +1861,8 @@ PhaseExit DirectorShowLoop::apply_feed_map_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_feed_projection_edits.clear();
-    for (const auto &request : pending_feed_organize) {
+    requests.pending_feed_projection_edits.clear();
+    for (const auto &request : requests.pending_feed_organize) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
@@ -1877,8 +1877,8 @@ PhaseExit DirectorShowLoop::apply_feed_map_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_feed_organize.clear();
-    for (const auto &request : pending_feed_surface_deletes) {
+    requests.pending_feed_organize.clear();
+    for (const auto &request : requests.pending_feed_surface_deletes) {
         if (!schedule_feed_surface_delete(scheduler, request,
                                           frame)) {
             std::cerr << "could not delete a projection surface "
@@ -1887,15 +1887,15 @@ PhaseExit DirectorShowLoop::apply_feed_map_requests(OperatorFrame &op) {
             return 1;
         }
     }
-    pending_feed_surface_deletes.clear();
-    for (const auto &request : pending_feed_map_deletes) {
+    requests.pending_feed_surface_deletes.clear();
+    for (const auto &request : requests.pending_feed_map_deletes) {
         if (!schedule_feed_map_delete(scheduler, request, frame)) {
             std::cerr << "could not delete a feed map for frame "
                       << frame.value() << '\n';
             return 1;
         }
     }
-    pending_feed_map_deletes.clear();
+    requests.pending_feed_map_deletes.clear();
     return std::nullopt;
 }
 
@@ -1921,94 +1921,94 @@ PhaseExit DirectorShowLoop::apply_compositor_and_delete_requests(OperatorFrame &
         }
         return ids;
     };
-    for (const auto &request : pending_compositor_adds) {
+    for (const auto &request : requests.pending_compositor_adds) {
         const doc::NodeId id = fresh_id();
         const std::vector<doc::NodeId> edge_ids =
             fresh_ids(request.links.size());
         if (!schedule_compositor_add_linked(
                 scheduler, request, id, authoring_scene(), edge_ids,
-                pending_compositor_gesture, frame)) {
+                requests.pending_compositor_gesture, frame)) {
             std::cerr
                 << "could not add a compositor node for frame "
                 << frame.value() << '\n';
             return 1;
         }
     }
-    pending_compositor_adds.clear();
-    for (const auto &move : pending_compositor_moves) {
+    requests.pending_compositor_adds.clear();
+    for (const auto &move : requests.pending_compositor_moves) {
         if (!schedule_compositor_move(
-                scheduler, move, pending_compositor_gesture, frame,
-                coalescing_for(pending_compositor_gesture))) {
+                scheduler, move, requests.pending_compositor_gesture, frame,
+                coalescing_for(requests.pending_compositor_gesture))) {
             std::cerr
                 << "could not move a compositor node for frame "
                 << frame.value() << '\n';
             return 1;
         }
     }
-    pending_compositor_moves.clear();
-    if (pending_compositor_rename.has_value()) {
-        if (!schedule_compositor_rename(scheduler, *pending_compositor_rename,
-                                        pending_compositor_gesture, frame)) {
+    requests.pending_compositor_moves.clear();
+    if (requests.pending_compositor_rename.has_value()) {
+        if (!schedule_compositor_rename(scheduler, *requests.pending_compositor_rename,
+                                        requests.pending_compositor_gesture, frame)) {
             std::cerr << "could not rename a compositor node for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_rename.reset();
+        requests.pending_compositor_rename.reset();
     }
-    if (pending_compositor_reorder.has_value()) {
-        if (!schedule_compositor_reorder(scheduler, *pending_compositor_reorder,
-                                         pending_compositor_gesture, frame)) {
+    if (requests.pending_compositor_reorder.has_value()) {
+        if (!schedule_compositor_reorder(scheduler, *requests.pending_compositor_reorder,
+                                         requests.pending_compositor_gesture, frame)) {
             std::cerr << "could not reorder compositor wires for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_reorder.reset();
+        requests.pending_compositor_reorder.reset();
     }
-    if (pending_compositor_bypass.has_value()) {
-        if (!schedule_compositor_bypass(scheduler, *pending_compositor_bypass,
-                                        pending_compositor_gesture, frame)) {
+    if (requests.pending_compositor_bypass.has_value()) {
+        if (!schedule_compositor_bypass(scheduler, *requests.pending_compositor_bypass,
+                                        requests.pending_compositor_gesture, frame)) {
             std::cerr << "could not bypass compositor nodes for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_bypass.reset();
+        requests.pending_compositor_bypass.reset();
     }
-    if (pending_compositor_collapse.has_value()) {
+    if (requests.pending_compositor_collapse.has_value()) {
         if (!schedule_compositor_collapse(scheduler,
-                                          *pending_compositor_collapse,
-                                          pending_compositor_gesture, frame)) {
+                                          *requests.pending_compositor_collapse,
+                                          requests.pending_compositor_gesture, frame)) {
             std::cerr << "could not collapse compositor nodes for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_collapse.reset();
+        requests.pending_compositor_collapse.reset();
     }
-    if (pending_compositor_comment.has_value()) {
-        const doc::NodeId id = pending_compositor_comment->node != doc::NodeId{}
-                                   ? pending_compositor_comment->node
+    if (requests.pending_compositor_comment.has_value()) {
+        const doc::NodeId id = requests.pending_compositor_comment->node != doc::NodeId{}
+                                   ? requests.pending_compositor_comment->node
                                    : fresh_id();
-        if (!schedule_compositor_comment(scheduler, *pending_compositor_comment,
+        if (!schedule_compositor_comment(scheduler, *requests.pending_compositor_comment,
                                          id, authoring_scene(),
-                                         pending_compositor_gesture, frame)) {
+                                         requests.pending_compositor_gesture, frame)) {
             std::cerr << "could not author a compositor comment for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_comment.reset();
+        requests.pending_compositor_comment.reset();
     }
-    if (pending_compositor_clipboard.has_value()) {
+    if (requests.pending_compositor_clipboard.has_value()) {
         const editor::CompositorClipboardIntent request =
-            std::move(*pending_compositor_clipboard);
-        pending_compositor_clipboard.reset();
+            std::move(*requests.pending_compositor_clipboard);
+        requests.pending_compositor_clipboard.reset();
         const doc::Root &root = scheduler.projected_document();
         if (request.action == editor::CompositorClipboardAction::Copy) {
-            compositor_clipboard =
+            clipboards.compositor_clipboard =
                 compositor::snapshot_graph_selection(root, request.nodes);
         } else {
             const std::vector<doc::Node> snapshot =
                 request.action == editor::CompositorClipboardAction::Duplicate
                     ? compositor::snapshot_graph_selection(root, request.nodes)
-                    : compositor_clipboard;
+                    : clipboards.compositor_clipboard;
             float dx = request.x;
             float dy = request.y;
             if (request.action == editor::CompositorClipboardAction::Paste) {
@@ -2021,16 +2021,16 @@ PhaseExit DirectorShowLoop::apply_compositor_and_delete_requests(OperatorFrame &
                 doc::NodeId{std::max<core::u64>(next_new_node, 1U)});
             if (planned && !schedule_compositor_paste(
                                scheduler, planned.value().puts,
-                               pending_compositor_gesture, frame,
+                               requests.pending_compositor_gesture, frame,
                                next_new_node)) {
                 std::cerr << "could not paste compositor nodes for frame "
                           << frame.value() << '\n';
                 return 1;
             }
             if (planned) {
-                history_descriptions.name(
+                editor_ui.history_descriptions.name(
                     compositor_undo_context,
-                    cmd::TransactionId{pending_compositor_gesture},
+                    cmd::TransactionId{requests.pending_compositor_gesture},
                     request.action ==
                             editor::CompositorClipboardAction::Duplicate
                         ? "Duplicate nodes"
@@ -2038,78 +2038,78 @@ PhaseExit DirectorShowLoop::apply_compositor_and_delete_requests(OperatorFrame &
             }
         }
     }
-    if (pending_compositor_property.has_value()) {
+    if (requests.pending_compositor_property.has_value()) {
         if (!schedule_compositor_property(
-                scheduler, *pending_compositor_property,
-                pending_compositor_gesture, frame,
-                coalescing_for(pending_compositor_gesture))) {
+                scheduler, *requests.pending_compositor_property,
+                requests.pending_compositor_gesture, frame,
+                coalescing_for(requests.pending_compositor_gesture))) {
             std::cerr << "could not edit a compositor parameter "
                          "for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_property.reset();
+        requests.pending_compositor_property.reset();
     }
-    if (pending_compositor_connect.has_value()) {
+    if (requests.pending_compositor_connect.has_value()) {
         while (scheduler.projected_document().contains(
             doc::NodeId{next_new_node})) {
             ++next_new_node;
         }
         const doc::NodeId id{next_new_node++};
         if (!schedule_compositor_connect(
-                scheduler, *pending_compositor_connect, id,
-                pending_compositor_gesture, frame)) {
+                scheduler, *requests.pending_compositor_connect, id,
+                requests.pending_compositor_gesture, frame)) {
             std::cerr
                 << "could not connect compositor nodes for frame "
                 << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_connect.reset();
+        requests.pending_compositor_connect.reset();
     }
-    if (pending_compositor_rewire.has_value()) {
+    if (requests.pending_compositor_rewire.has_value()) {
         const std::vector<doc::NodeId> edge_ids =
-            fresh_ids(pending_compositor_rewire->add_edges.size());
-        if (!schedule_compositor_rewire(scheduler, *pending_compositor_rewire,
-                                        edge_ids, pending_compositor_gesture,
+            fresh_ids(requests.pending_compositor_rewire->add_edges.size());
+        if (!schedule_compositor_rewire(scheduler, *requests.pending_compositor_rewire,
+                                        edge_ids, requests.pending_compositor_gesture,
                                         frame)) {
             std::cerr << "could not rewire compositor nodes for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_rewire.reset();
+        requests.pending_compositor_rewire.reset();
     }
-    if (pending_compositor_waypoints.has_value()) {
+    if (requests.pending_compositor_waypoints.has_value()) {
         if (!schedule_compositor_waypoints(scheduler,
-                                           *pending_compositor_waypoints,
-                                           pending_compositor_gesture, frame)) {
+                                           *requests.pending_compositor_waypoints,
+                                           requests.pending_compositor_gesture, frame)) {
             std::cerr << "could not route a compositor wire for frame "
                       << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_waypoints.reset();
+        requests.pending_compositor_waypoints.reset();
     }
-    if (pending_compositor_delete.has_value()) {
+    if (requests.pending_compositor_delete.has_value()) {
         if (!schedule_compositor_delete(
-                scheduler, *pending_compositor_delete,
-                pending_compositor_gesture, frame)) {
+                scheduler, *requests.pending_compositor_delete,
+                requests.pending_compositor_gesture, frame)) {
             std::cerr
                 << "could not delete a compositor item for frame "
                 << frame.value() << '\n';
             return 1;
         }
-        pending_compositor_delete.reset();
+        requests.pending_compositor_delete.reset();
     }
-    pending_compositor_gesture = 0U;
-    for (const auto node : pending_deletes) {
+    requests.pending_compositor_gesture = 0U;
+    for (const auto node : requests.pending_deletes) {
         if (!schedule_delete(scheduler, node,
-                             pending_delete_gesture, frame)) {
+                             requests.pending_delete_gesture, frame)) {
             std::cerr
                 << "could not author an element delete for frame "
                 << frame.value() << '\n';
             return 1;
         }
     }
-    pending_deletes.clear();
+    requests.pending_deletes.clear();
     return std::nullopt;
 }
 

@@ -48,8 +48,8 @@ namespace mediaserver::app {
 void DirectorShowLoop::begin_frame(DirectorTick &tick) {
     auto &sealed_this_iteration = tick.sealed_this_iteration;
     // What the sealing thread sealed since this thread last looked.
-    sealed_this_iteration = sealed - evaluated_sealed;
-    evaluated_sealed = sealed;
+    sealed_this_iteration = timing.sealed - evaluated_sealed;
+    evaluated_sealed = timing.sealed;
     auto &control_frame = tick.control_frame;
     auto &input = tick.input;
     auto &stage_show_frame = tick.stage_show_frame;
@@ -57,25 +57,25 @@ void DirectorShowLoop::begin_frame(DirectorTick &tick) {
     auto &render_scene = tick.render_scene;
     auto &needs_scene = tick.needs_scene;
     control_frame = scheduler.sealed_through();
-    input.show_frame = transport.frame_at(control_frame);
+    input.show_frame = timing.transport.frame_at(control_frame);
     input.control_frame = control_frame;
-    input.rate = transport.anchor().rate;
-    input.state = transport.state();
+    input.rate = timing.transport.anchor().rate;
+    input.state = timing.transport.state();
     input.node_index = options.node_index;
     input.held = sealed_this_iteration == 0U;
     // Where the Stage is looking. In Preview that is the operator's own
     // playhead, derived from the same control-frame stream but from a
     // Director-local anchor; otherwise it is exactly the show frame.
     stage_show_frame =
-        preview_transport.has_value()
-            ? preview_transport->frame_at(control_frame)
+        timing.preview_transport.has_value()
+            ? timing.preview_transport->frame_at(control_frame)
             : input.show_frame;
     stage_playing =
-        preview_transport.has_value()
-            ? preview_transport->state() == show::TransportState::Playing
-            : transport.state() == show::TransportState::Playing;
-    if (director_proxy_generator != nullptr) {
-        director_proxy_generator->set_playing(
+        timing.preview_transport.has_value()
+            ? timing.preview_transport->state() == show::TransportState::Playing
+            : timing.transport.state() == show::TransportState::Playing;
+    if (presentation.director_proxy_generator != nullptr) {
+        presentation.director_proxy_generator->set_playing(
             stage_playing || input.state == show::TransportState::Playing);
     }
 
@@ -83,7 +83,7 @@ void DirectorShowLoop::begin_frame(DirectorTick &tick) {
     // shows what the wall shows between its nodes. It evaluates from its
     // own committed document rather than a mailbox.
     render_scene =
-        presenter != nullptr && presenter->renders_scenes();
+        presentation.presenter != nullptr && presentation.presenter->renders_scenes();
     // The scene is evaluated for the preview or the editor: both work on
     // the same committed scene at the show frame.
     needs_scene = render_scene || options.edit;
@@ -108,52 +108,52 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
     auto &transition_from_graph = tick.transition_from_graph;
     auto &transition_to_graph = tick.transition_to_graph;
     auto &stage_scene = tick.stage_scene;
-    assets::AssetRegistry &asset_registry = director_asset_registry;
+    assets::AssetRegistry &asset_registry = asset_state.director_asset_registry;
     if (needs_scene) {
         const auto &document = scheduler.sealed_document();
-        if (!scene_loaded || document.version().value() != scene_version) {
+        if (!models.scene_loaded || document.version().value() != models.scene_version) {
             // Only what the edit changed is parsed again; see
             // SceneModel::update for why that is safe to rely on.
-            scene_model.update(document);
-            scene_version = document.version().value();
-            scene_loaded = true;
+            models.scene_model.update(document);
+            models.scene_version = document.version().value();
+            models.scene_loaded = true;
         }
-        if (!compositor_loaded ||
-            document.version().value() != compositor_version) {
+        if (!models.compositor_loaded ||
+            document.version().value() != models.compositor_version) {
             // The scene model above is already at this document, so the
             // graph's canvas and effect settings are read from it.
-            compositor_model.update(document, scene_model);
-            compositor_version = document.version().value();
-            compositor_loaded = true;
+            models.compositor_model.update(document, models.scene_model);
+            models.compositor_version = document.version().value();
+            models.compositor_loaded = true;
         }
-        if (!assets_loaded || document.version().value() != asset_version) {
-            asset_model.reset(document);
-            asset_registry = asset_model.evaluate();
-            editor_asset_manifest_stale = true;
-            director_playback_asset_registry =
+        if (!asset_state.assets_loaded || document.version().value() != asset_state.asset_version) {
+            asset_state.asset_model.reset(document);
+            asset_registry = asset_state.asset_model.evaluate();
+            asset_state.editor_asset_manifest_stale = true;
+            asset_state.director_playback_asset_registry =
                 options.edit ? editor_playback_registry(asset_registry)
                              : asset_registry;
-            if (director_proxy_generator != nullptr) {
+            if (presentation.director_proxy_generator != nullptr) {
                 // Only the editor's working derivatives belong on this
                 // machine. Authored full-resolution output proxies are
                 // generated independently by each output node.
                 for (const assets::Asset &entry :
-                     director_playback_asset_registry.assets) {
+                     asset_state.director_playback_asset_registry.assets) {
                     if (const auto *const media =
                             std::get_if<assets::MediaAsset>(&entry);
                         media != nullptr &&
                         media->requested_proxy_profile ==
                             assets::DerivativeProfileId::Proxy720pCfrH264) {
-                        director_proxy_generator->request(*media);
+                        presentation.director_proxy_generator->request(*media);
                     }
                 }
             }
             const core::u64 registry_digest =
                 assets::digest(asset_registry);
-            if (!assets_loaded ||
-                registry_digest != asset_registry_digest) {
-                director_proxy_playback.reset();
-                asset_registry_digest = registry_digest;
+            if (!asset_state.assets_loaded ||
+                registry_digest != asset_state.asset_registry_digest) {
+                presentation.director_proxy_playback.reset();
+                asset_state.asset_registry_digest = registry_digest;
             }
             const ProjectAssetManifest manifest =
                 collect_project_asset_manifest(document, asset_registry);
@@ -166,54 +166,54 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
             // there. A RESCAN still waiting for its answer keeps its depth,
             // so a manifest that changes meanwhile cannot lose it.
             const bool new_manifest =
-                asset_check.require(manifest, asset_registry);
+                asset_state.asset_check.require(manifest, asset_registry);
             // A project saved or loaded elsewhere resets assets_loaded to
             // have the same paths looked at again; that is asked for too.
-            if (!new_manifest && !assets_loaded) {
-                static_cast<void>(asset_check.recheck());
+            if (!new_manifest && !asset_state.assets_loaded) {
+                static_cast<void>(asset_state.asset_check.recheck());
             }
-            if (new_manifest || !assets_loaded) {
-                asset_manifest_digest = manifest.digest;
-                director_asset_availability = asset_check.availability();
+            if (new_manifest || !asset_state.assets_loaded) {
+                asset_state.asset_manifest_digest = manifest.digest;
+                asset_state.director_asset_availability = asset_state.asset_check.availability();
             }
-            asset_version = document.version().value();
-            assets_loaded = true;
+            asset_state.asset_version = document.version().value();
+            asset_state.assets_loaded = true;
         }
-        if (asset_check_requested) {
+        if (asset_state.asset_check_requested) {
             // The operator asked. This is the only check that compares a
             // source with the revision it recorded, and the only one that
             // can report a mismatch. It is made on the scanner's thread like
             // the routine one, and its verdict is shown when it arrives.
-            asset_check_requested = false;
-            if (director_proxy_generator != nullptr) {
+            asset_state.asset_check_requested = false;
+            if (presentation.director_proxy_generator != nullptr) {
                 for (const assets::Asset &entry :
-                     director_playback_asset_registry.assets) {
+                     asset_state.director_playback_asset_registry.assets) {
                     if (const auto *const media =
                             std::get_if<assets::MediaAsset>(&entry);
                         media != nullptr &&
                         media->requested_proxy_profile ==
                             assets::DerivativeProfileId::Proxy720pCfrH264) {
-                        director_proxy_generator->request(*media);
+                        presentation.director_proxy_generator->request(*media);
                     }
                 }
             }
-            project_message =
-                asset_check.recheck(ProjectAssetScanDepth::Fingerprints,
+            project.project_message =
+                asset_state.asset_check.recheck(ProjectAssetScanDepth::Fingerprints,
                                     asset_registry)
                     ? StatusMessage{"CHECKING ASSETS..."}
                     : StatusMessage::error("ASSET CHECK COULD NOT START");
         }
         // The scanner's answer, on whichever wake finds it. One for a
         // question since replaced is dropped.
-        if (auto answer = asset_check.poll()) {
-            director_asset_availability = asset_check.availability();
+        if (auto answer = asset_state.asset_check.poll()) {
+            asset_state.director_asset_availability = asset_state.asset_check.availability();
             if (answer->depth == ProjectAssetScanDepth::Fingerprints) {
                 // Every Library file, used or not, that is no longer the
                 // revision it recorded; the Library offers to accept it.
-                changed_library_sources =
+                asset_state.changed_library_sources =
                     std::move(answer->changed_library_sources);
-                project_message =
-                    director_asset_availability.ready()
+                project.project_message =
+                    asset_state.director_asset_availability.ready()
                         ? StatusMessage{"ASSETS VERIFIED"}
                         : StatusMessage::caution(
                               "ASSETS INCOMPLETE - SEE LIBRARY");
@@ -226,39 +226,39 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
         // Preview runs its own playhead over its own range, and warming it
         // against the show's would name frames it is not heading for.
         const scene::ShowLoop show_loop{
-            transport.anchor().first_frame.value(),
-            transport.anchor().last_frame.value(), transport.anchor().loop};
+            timing.transport.anchor().first_frame.value(),
+            timing.transport.anchor().last_frame.value(), timing.transport.anchor().loop};
         // Preview evaluates the scene it is rehearsing at its own playhead.
         // Program is evaluated at the show frame in the same iteration, so
         // scrubbing one never disturbs the other.
         const scene::SceneTime stage_time{stage_show_frame.value(),
                                           input.rate.numerator,
                                           input.rate.denominator};
-        scene_infos = scene_model.scenes();
+        scene_infos = models.scene_model.scenes();
         switcher_anchor = show::read_switcher(document);
         if (switcher_anchor.has_value()) {
             switcher_progress = show::derive_switcher_progress(
                 *switcher_anchor, control_frame);
-            scene_frame = scene_model.evaluate(
+            scene_frame = models.scene_model.evaluate(
                 switcher_anchor->program_scene, time, show_loop);
-            stage_scene = rehearsal_mode ? switcher_anchor->rehearsal_scene
+            stage_scene = timing.rehearsal_mode ? switcher_anchor->rehearsal_scene
                                          : switcher_anchor->program_scene;
             stage_scene_frame =
-                scene_model.evaluate(stage_scene, stage_time);
-            program_compositor_graph = compositor_model.evaluate(
+                models.scene_model.evaluate(stage_scene, stage_time);
+            program_compositor_graph = models.compositor_model.evaluate(
                 switcher_anchor->program_scene);
-            compositor_graph = rehearsal_mode
-                                   ? compositor_model.evaluate(
+            compositor_graph = timing.rehearsal_mode
+                                   ? models.compositor_model.evaluate(
                                          stage_scene)
                                    : program_compositor_graph;
             if (switcher_progress.active) {
-                transition_from_frame = scene_model.evaluate(
+                transition_from_frame = models.scene_model.evaluate(
                     switcher_progress.from, time, show_loop);
-                transition_to_frame = scene_model.evaluate(
+                transition_to_frame = models.scene_model.evaluate(
                     switcher_progress.to, time, show_loop);
-                transition_from_graph = compositor_model.evaluate(
+                transition_from_graph = models.compositor_model.evaluate(
                     switcher_progress.from);
-                transition_to_graph = compositor_model.evaluate(
+                transition_to_graph = models.compositor_model.evaluate(
                     switcher_progress.to);
                 if (!show::dissolve_canvases_compatible(
                         transition_from_frame.canvas,
@@ -267,10 +267,10 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
                 }
             }
         } else {
-            scene_frame = scene_model.evaluate(time, show_loop);
+            scene_frame = models.scene_model.evaluate(time, show_loop);
             stage_scene_frame = scene_frame;
             stage_scene = scene_frame.id;
-            compositor_graph = compositor_model.evaluate(
+            compositor_graph = models.compositor_model.evaluate(
                 scene_frame.id);
             program_compositor_graph = compositor_graph;
         }
@@ -278,24 +278,24 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
         if (switcher_anchor) {
             const auto publication_scene=scene::publication::render_scene(document,switcher_anchor->program_scene);
             if (publication_scene != switcher_anchor->program_scene) {
-                scene_frame=scene_model.evaluate(publication_scene,time,show_loop);
-                program_compositor_graph=compositor_model.evaluate(publication_scene);
+                scene_frame=models.scene_model.evaluate(publication_scene,time,show_loop);
+                program_compositor_graph=models.compositor_model.evaluate(publication_scene);
             }
             if (publication_scene != switcher_anchor->program_scene || !scene_frame.publication_revision.empty()) {
                 const auto keep=publication_scene != switcher_anchor->program_scene ? switcher_anchor->program_scene
                     : doc::NodeId{scene::publication::integer(document.get(publication_scene),scene::publication::rollback)};
-                if (keep.value()) scene_frame.publication_retained_models=scene_model.evaluate(keep,time,show_loop).models;
+                if (keep.value()) scene_frame.publication_retained_models=models.scene_model.evaluate(keep,time,show_loop).models;
             }
         }
-        scene_frame.publication_verified=director_publication_verification.observe(document,scene_frame.id);
+        scene_frame.publication_verified=linked_scenes.director_publication_verification.observe(document,scene_frame.id);
         // The same scene at the frame the loop is leaving, as every node
         // evaluates it. A switcher dissolve owns the mix while one runs.
         if (!switcher_progress.active) {
-            loop_blend = show::derive_transport_blend(transport.anchor(),
+            loop_blend = show::derive_transport_blend(timing.transport.anchor(),
                                                       control_frame);
         }
         if (loop_blend.has_value()) {
-            transition_from_frame = scene_model.evaluate(
+            transition_from_frame = models.scene_model.evaluate(
                 scene_frame.id,
                 scene::SceneTime{loop_blend->from.value(),
                                  input.rate.numerator,
@@ -310,7 +310,7 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
 
         for (auto* candidate : {&scene_frame, &stage_scene_frame, &transition_from_frame, &transition_to_frame}) {
             candidate->asset_commit = scene_frame.asset_commit;
-            candidate->asset_manifest_digest = asset_manifest_digest;
+            candidate->asset_manifest_digest = asset_state.asset_manifest_digest;
             const auto activation = candidate->asset_commit.control_frame;
             candidate->asset_commit_released = activation == 0 || (activation >= core::asset_commit_lead_frames &&
                 barrier.released_through().through_frame.value() >= activation - core::asset_commit_lead_frames);
@@ -325,24 +325,24 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
         tick.stage_view_frame.reset();
         tick.stage_view_caption.clear();
         if (options.edit &&
-            (stage_edit_request.has_value() || stage_solo_request.has_value())) {
-            const core::u64 shown = stage_edit_request.has_value()
-                                        ? stage_edit_request->frame
+            (requests.stage_edit_request.has_value() || requests.stage_solo_request.has_value())) {
+            const core::u64 shown = requests.stage_edit_request.has_value()
+                                        ? requests.stage_edit_request->frame
                                         : stage_show_frame.value();
-            tick.stage_view_frame = scene_model.evaluate(
+            tick.stage_view_frame = models.scene_model.evaluate(
                 stage_scene,
                 scene::SceneTime{shown, input.rate.numerator,
                                  input.rate.denominator},
                 {},
-                stage_edit_request.has_value()
+                requests.stage_edit_request.has_value()
                     ? std::span<const scene::ClipTimingOverride>{
-                          stage_edit_request->timings}
+                          requests.stage_edit_request->timings}
                     : std::span<const scene::ClipTimingOverride>{},
-                stage_solo_request.has_value() ? &*stage_solo_request : nullptr);
-            if (stage_edit_request.has_value()) {
-                tick.stage_view_caption = stage_edit_request->caption;
+                requests.stage_solo_request.has_value() ? &*requests.stage_solo_request : nullptr);
+            if (requests.stage_edit_request.has_value()) {
+                tick.stage_view_caption = requests.stage_edit_request->caption;
             }
-            if (stage_solo_request.has_value()) {
+            if (requests.stage_solo_request.has_value()) {
                 // The Stage is no longer what Program shows, so it says so
                 // for as long as anything is soloed.
                 if (!tick.stage_view_caption.empty()) {
@@ -366,10 +366,10 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
         // is told which cameras follow which feed. It samples them at every
         // boundary - sample_tracked_cameras - so a pose is stamped for the
         // frame it was sampled on however long this thread spends drawing.
-        tracking_plan.sources = scene_model.tracking_sources();
-        tracker_listeners.configure(tracking_plan.sources);
-        tracking_plan.cameras = scene_frame.tracked_cameras;
-        tracking_plan.icvfx = scene_frame.renderer_settings.icvfx;
+        camera_tracking.tracking_plan.sources = models.scene_model.tracking_sources();
+        camera_tracking.tracker_listeners.configure(camera_tracking.tracking_plan.sources);
+        camera_tracking.tracking_plan.cameras = scene_frame.tracked_cameras;
+        camera_tracking.tracking_plan.icvfx = scene_frame.renderer_settings.icvfx;
 
         // What the cohort is drawing this frame.
         //
@@ -381,34 +381,34 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
         // it sealed the frame, which is before this thread could evaluate it.
         // Resolve the accepted stream at this control frame. This retires
         // due samples and counts holds once, even when the editor redraws.
-        inject_tracked_poses(scene_frame, director_pose_channels,
+        inject_tracked_poses(scene_frame, camera_tracking.director_pose_channels,
                              input.control_frame.value(), true);
         // Stage previews the same physical cameras Program is showing.
         stage_scene_frame.tracked_cameras = scene_frame.tracked_cameras;
-        if (blender_links.any_connected())
-            blender_links.sample(render::linked_stage_sample(stage_scene_frame,input.control_frame.value()));
+        if (linked_scenes.blender_links.any_connected())
+            linked_scenes.blender_links.sample(render::linked_stage_sample(stage_scene_frame,input.control_frame.value()));
         authored_scene_digest = scene::digest(scene_frame);
 
         // Each editor view decodes working proxies unless it asked for the
         // source; the authored registry is exactly what a render node plays.
         const assets::AssetRegistry &program_media_registry =
-            editor_program_full_media ? asset_registry
-                                      : director_playback_asset_registry;
+            presentation.editor_program_full_media ? asset_registry
+                                      : asset_state.director_playback_asset_registry;
         const assets::AssetRegistry &stage_media_registry =
-            editor_stage_full_media ? asset_registry
-                                    : director_playback_asset_registry;
+            presentation.editor_stage_full_media ? asset_registry
+                                    : asset_state.director_playback_asset_registry;
         std::vector<ProxyPlacementObservation> observations;
         bool proxies_ready = resolve_scene_proxies(
-            director_proxy_playback, scene_frame, program_media_registry,
-            director_asset_availability, observations);
+            presentation.director_proxy_playback, scene_frame, program_media_registry,
+            asset_state.director_asset_availability, observations);
         const std::size_t program_observations_end = observations.size();
         proxies_ready = resolve_scene_proxies(
-                            director_proxy_playback, stage_scene_frame,
+                            presentation.director_proxy_playback, stage_scene_frame,
                             stage_media_registry,
-                            director_asset_availability, observations) &&
+                            asset_state.director_asset_availability, observations) &&
                         proxies_ready;
         const std::size_t stage_observations_end = observations.size();
-        if (director_proxy_generator != nullptr) {
+        if (presentation.director_proxy_generator != nullptr) {
             // The frames Program and Stage ask for decide which proxy
             // segments are made next.
             std::array<ProxyGenerationWorker::Need, 32U> needs{};
@@ -422,22 +422,22 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
                         placed.asset, placed.source_frame_index};
                 }
             }
-            director_proxy_generator->set_needs(
+            presentation.director_proxy_generator->set_needs(
                 std::span<const ProxyGenerationWorker::Need>{needs.data(),
                                                              count});
         }
         if (switcher_progress.active || loop_blend.has_value()) {
             proxies_ready =
                 resolve_scene_proxies(
-                    director_proxy_playback, transition_from_frame,
+                    presentation.director_proxy_playback, transition_from_frame,
                     program_media_registry,
-                    director_asset_availability, observations) &&
+                    asset_state.director_asset_availability, observations) &&
                 proxies_ready;
             proxies_ready =
                 resolve_scene_proxies(
-                    director_proxy_playback, transition_to_frame,
+                    presentation.director_proxy_playback, transition_to_frame,
                     program_media_registry,
-                    director_asset_availability, observations) &&
+                    asset_state.director_asset_availability, observations) &&
                 proxies_ready;
         }
         {
@@ -456,11 +456,11 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
             // How far the waiting clips' proxies are made, for the menu
             // to show when playback will get faster.
             ProxyProgressLookup progress;
-            if (director_proxy_generator != nullptr) {
+            if (presentation.director_proxy_generator != nullptr) {
                 progress = [this](doc::NodeId asset)
                     -> std::optional<std::pair<core::u64, core::u64>> {
                     const auto status =
-                        director_proxy_generator->status_for(asset);
+                        presentation.director_proxy_generator->status_for(asset);
                     if (!status.has_value()) {
                         return std::nullopt;
                     }
@@ -468,9 +468,9 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
                                      status->total_frames};
                 };
             }
-            program_view_proxies =
+            presentation.program_view_proxies =
                 summarize_view_proxies(program_drawn, progress);
-            stage_view_proxies = summarize_view_proxies(
+            presentation.stage_view_proxies = summarize_view_proxies(
                 all.subspan(program_observations_end,
                             stage_observations_end -
                                 program_observations_end),
@@ -487,8 +487,8 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
                 scene_frame.tracked_cameras;
             std::vector<ProxyPlacementObservation> repeated;
             static_cast<void>(resolve_scene_proxies(
-                director_proxy_playback, *tick.stage_view_frame,
-                stage_media_registry, director_asset_availability,
+                presentation.director_proxy_playback, *tick.stage_view_frame,
+                stage_media_registry, asset_state.director_asset_availability,
                 repeated));
         }
         // The Asset Viewer's one clip, finished the way the Stage is: its
@@ -497,22 +497,22 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
         // presence answer - presence is asked only of required content - so
         // it resolves as its own file, unchecked, and a missing file shows
         // the decoder's placeholder rather than a stat on this thread.
-        asset_viewer_frame.reset();
-        asset_viewer_rendition = editor::AssetViewerRendition::None;
-        if (asset_viewer_request.has_value()) {
+        editor_ui.asset_viewer_frame.reset();
+        editor_ui.asset_viewer_rendition = editor::AssetViewerRendition::None;
+        if (editor_ui.asset_viewer_request.has_value()) {
             const assets::Asset *const found =
-                director_playback_asset_registry.asset(
-                    asset_viewer_request->asset);
+                asset_state.director_playback_asset_registry.asset(
+                    editor_ui.asset_viewer_request->asset);
             const auto *const media =
                 found != nullptr ? std::get_if<assets::MediaAsset>(found)
                                  : nullptr;
             if (media != nullptr) {
                 scene::Scene viewer = editor::asset_viewer_media_scene(
-                    *media, asset_viewer_request->source_frame,
+                    *media, editor_ui.asset_viewer_request->source_frame,
                     stage_scene_frame.renderer_settings);
                 const bool required = std::any_of(
-                    director_asset_availability.assets.begin(),
-                    director_asset_availability.assets.end(),
+                    asset_state.director_asset_availability.assets.begin(),
+                    asset_state.director_asset_availability.assets.end(),
                     [&](const ProjectAssetPresence &presence) {
                         return presence.asset == media->id &&
                                presence.source == media->source;
@@ -531,37 +531,37 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
                 }
                 std::vector<ProxyPlacementObservation> viewed;
                 static_cast<void>(resolve_scene_proxies(
-                    director_proxy_playback, viewer,
-                    asset_viewer_request->full_resolution
+                    presentation.director_proxy_playback, viewer,
+                    editor_ui.asset_viewer_request->full_resolution
                         ? asset_registry
-                        : director_playback_asset_registry,
-                    required ? director_asset_availability : unchecked,
+                        : asset_state.director_playback_asset_registry,
+                    required ? asset_state.director_asset_availability : unchecked,
                     viewed));
                 if (!viewed.empty()) {
                     const ProxyPlacementObservation &shown = viewed.front();
                     if (shown.offline) {
-                        asset_viewer_rendition =
+                        editor_ui.asset_viewer_rendition =
                             editor::AssetViewerRendition::Offline;
                     } else if (shown.resolution.selection ==
                                assets::ProxyPlaybackSelection::Proxy) {
-                        asset_viewer_rendition =
+                        editor_ui.asset_viewer_rendition =
                             editor::AssetViewerRendition::Proxy;
                     } else if (shown.resolution.selection ==
                                assets::ProxyPlaybackSelection::Unready) {
-                        asset_viewer_rendition =
+                        editor_ui.asset_viewer_rendition =
                             editor::AssetViewerRendition::ProxyUnready;
                     } else {
-                        asset_viewer_rendition =
+                        editor_ui.asset_viewer_rendition =
                             required ? editor::AssetViewerRendition::Source
                                      : editor::AssetViewerRendition::Unchecked;
                     }
                 }
-                asset_viewer_frame = std::move(viewer);
+                editor_ui.asset_viewer_frame = std::move(viewer);
             }
         }
         report_proxy_status_changes("Director", observations,
-                                    director_proxy_observations);
-        director_proxy_observations = std::move(observations);
+                                    presentation.director_proxy_observations);
+        presentation.director_proxy_observations = std::move(observations);
         static_cast<void>(proxies_ready);
     }
     return std::nullopt;
@@ -573,33 +573,33 @@ void DirectorShowLoop::evaluate_feed_and_sync(DirectorTick &tick) {
     auto &scene_frame = tick.scene_frame;
     auto &feed_map = tick.feed_map;
     auto &hardware_map = tick.hardware_map;
-    assets::AssetRegistry &asset_registry = director_asset_registry;
+    assets::AssetRegistry &asset_registry = asset_state.director_asset_registry;
     if (options.edit) {
         const auto &document = scheduler.sealed_document();
-        if (!feed_loaded || document.version().value() != feed_version) {
-            feed_model.reset(document);
-            feed_version = document.version().value();
-            feed_loaded = true;
+        if (!models.feed_loaded || document.version().value() != models.feed_version) {
+            models.feed_model.reset(document);
+            models.feed_version = document.version().value();
+            models.feed_loaded = true;
         }
-        feed_map = feed_model.evaluate(
+        feed_map = models.feed_model.evaluate(
             scene::SceneTime{input.show_frame.value(), input.rate.numerator,
                              input.rate.denominator});
-        if (!hardware_loaded ||
-            document.version().value() != hardware_version) {
-            hardware_model.reset(document);
-            hardware_version = document.version().value();
-            hardware_loaded = true;
+        if (!models.hardware_loaded ||
+            document.version().value() != models.hardware_version) {
+            models.hardware_model.reset(document);
+            models.hardware_version = document.version().value();
+            models.hardware_loaded = true;
         }
-        hardware_map = hardware_model.evaluate();
+        hardware_map = models.hardware_model.evaluate();
         // The manifest is a walk of the whole document. It is the same until
         // the document or the registry it is read against changes, so it is
         // collected then and not on every wake.
-        if (editor_asset_manifest_stale ||
-            document.version().value() != editor_asset_manifest_version) {
-            editor_asset_manifest =
+        if (asset_state.editor_asset_manifest_stale ||
+            document.version().value() != asset_state.editor_asset_manifest_version) {
+            asset_state.editor_asset_manifest =
                 collect_project_asset_manifest(document, asset_registry);
-            editor_asset_manifest_version = document.version().value();
-            editor_asset_manifest_stale = false;
+            asset_state.editor_asset_manifest_version = document.version().value();
+            asset_state.editor_asset_manifest_stale = false;
         }
     }
 
@@ -609,25 +609,25 @@ void DirectorShowLoop::evaluate_feed_and_sync(DirectorTick &tick) {
     // the project asked for whether or not anyone is watching.
     {
         const doc::Root &sync_document = scheduler.sealed_document();
-        if (!scene_loaded ||
-            sync_document.version().value() != scene_version) {
-            scene_model.update(sync_document);
-            scene_version = sync_document.version().value();
-            scene_loaded = true;
+        if (!models.scene_loaded ||
+            sync_document.version().value() != models.scene_version) {
+            models.scene_model.update(sync_document);
+            models.scene_version = sync_document.version().value();
+            models.scene_loaded = true;
         }
         // Each playhead acts on the cues of the scene it is playing:
         // Program on Program's, Preview on the one being rehearsed. The
         // sheets are cut when the document changes or Preview opens, and
         // count only arrivals from now on, so an edit made mid-show never
         // reaches back for a cue the show already passed.
-        if (cue_version != scene_version ||
-            cued_preview != preview_transport.has_value() ||
-            cued_rate != transport.anchor().rate) {
-            cue_version = scene_version;
-            cued_preview = preview_transport.has_value();
-            cued_rate = transport.anchor().rate;
+        if (models.cue_version != models.scene_version ||
+            models.cued_preview != timing.preview_transport.has_value() ||
+            models.cued_rate != timing.transport.anchor().rate) {
+            models.cue_version = models.scene_version;
+            models.cued_preview = timing.preview_transport.has_value();
+            models.cued_rate = timing.transport.anchor().rate;
             const auto switched = show::read_switcher(sync_document);
-            const auto authored_scenes = scene_model.scenes();
+            const auto authored_scenes = models.scene_model.scenes();
             const scene::SceneId program_scene =
                 switched.has_value()
                     ? switched->program_scene
@@ -635,40 +635,40 @@ void DirectorShowLoop::evaluate_feed_and_sync(DirectorTick &tick) {
                                                : authored_scenes.front().id);
             try {
                 const auto program_cues = scene_cue_sheet(
-                    scene_model, program_scene, cued_rate);
+                    models.scene_model, program_scene, models.cued_rate);
                 static_cast<void>(
-                    transport.set_cues(program_cues, control_frame));
-                if (preview_transport.has_value()) {
+                    timing.transport.set_cues(program_cues, control_frame));
+                if (timing.preview_transport.has_value()) {
                     const auto preview_cues = scene_cue_sheet(
-                        scene_model,
+                        models.scene_model,
                         switched.has_value() ? switched->rehearsal_scene
                                              : program_scene,
-                        cued_rate);
-                    static_cast<void>(preview_transport->set_cues(
+                        models.cued_rate);
+                    static_cast<void>(timing.preview_transport->set_cues(
                         preview_cues, control_frame));
                 }
             } catch (const std::bad_alloc &) {
                 // The transport keeps the sheet it had; the next document
                 // change tries again.
-                cue_version.reset();
+                models.cue_version.reset();
             }
         }
-        if (!director_sync_loaded ||
-            sync_document.version().value() != director_sync_version) {
-            director_sync_model.reset(sync_document);
-            director_sync_version = sync_document.version().value();
-            director_sync_loaded = true;
-            director_sync.policy = director_sync_model.evaluate();
+        if (!models.director_sync_loaded ||
+            sync_document.version().value() != models.director_sync_version) {
+            models.director_sync_model.reset(sync_document);
+            models.director_sync_version = sync_document.version().value();
+            models.director_sync_loaded = true;
+            cluster_state.director_sync.policy = models.director_sync_model.evaluate();
         }
-        director_sync.topology =
-            sync::derive_sync_topology(hardware_map, director_sync.policy);
+        cluster_state.director_sync.topology =
+            sync::derive_sync_topology(hardware_map, cluster_state.director_sync.policy);
         const scene::RendererSettings renderer =
-            scene_frame.id != scene::SceneId{} ? scene_frame.renderer_settings : scene_model.renderer_settings();
-        director_renderer_lockstep =
+            scene_frame.id != scene::SceneId{} ? scene_frame.renderer_settings : models.scene_model.renderer_settings();
+        cluster_state.director_renderer_lockstep =
             evaluate_renderer_lockstep(renderer, hardware_map);
-        director_sync.readiness =
+        cluster_state.director_sync.readiness =
             evaluate_sync_gate(
-                true, director_renderer_lockstep.satisfied());
+                true, cluster_state.director_renderer_lockstep.satisfied());
 
     }
 }
@@ -676,38 +676,38 @@ void DirectorShowLoop::evaluate_feed_and_sync(DirectorTick &tick) {
 void DirectorShowLoop::observe_asset_cohort(DirectorTick &tick) {
     const auto &control_frame = tick.control_frame;
     auto &hardware_map = tick.hardware_map;
-    director_asset_cohort = {};
-    asset_waiting_node.reset();
+    asset_state.director_asset_cohort = {};
+    asset_state.asset_waiting_node.reset();
     if (options.edit || options.scene || options.output)
-        director_asset_cohort.observe(&observed_local_renderer.assets);
+        asset_state.director_asset_cohort.observe(&cluster_state.observed_local_renderer.assets);
     for (const topology::HardwareDevice *const member :
          topology::cluster_render_servers(hardware_map)) {
         net::RuntimeRendererReadiness reported{};
         const bool known = barrier.runtime_renderer_readiness(member->node_index, reported);
-        if (!asset_waiting_node && (!known || !reported.assets.ready ||
-            reported.assets.digest != observed_local_renderer.assets.digest))
-            asset_waiting_node = member->node_index;
-        director_asset_cohort.observe(known ? &reported.assets : nullptr);
+        if (!asset_state.asset_waiting_node && (!known || !reported.assets.ready ||
+            reported.assets.digest != cluster_state.observed_local_renderer.assets.digest))
+            asset_state.asset_waiting_node = member->node_index;
+        asset_state.director_asset_cohort.observe(known ? &reported.assets : nullptr);
     }
-    if (director_renderer_lockstep.satisfied() &&
-        (!director_sync.policy.requires_physical_sync() || director_sync.readiness.satisfied) && !pending_asset_commit &&
-        director_asset_cohort.needs_commit(
-            {last_asset_commit_digest, last_asset_commit_frame, 0},
+    if (cluster_state.director_renderer_lockstep.satisfied() &&
+        (!cluster_state.director_sync.policy.requires_physical_sync() || cluster_state.director_sync.readiness.satisfied) && !asset_state.pending_asset_commit &&
+        asset_state.director_asset_cohort.needs_commit(
+            {asset_state.last_asset_commit_digest, asset_state.last_asset_commit_frame, 0},
             control_frame.value())) {
         const auto program = show::read_switcher(scheduler.sealed_document());
-        const auto scenes = scene_model.scenes();
+        const auto scenes = models.scene_model.scenes();
         const auto stage = program ? scene::publication::render_scene(scheduler.sealed_document(),program->program_scene) : scenes.empty() ? scene::SceneId{} : scenes.front().id;
-        if (stage != scene::SceneId{}) pending_asset_commit = std::pair{doc::NodeId{stage.value()}, director_asset_cohort.digest};
+        if (stage != scene::SceneId{}) asset_state.pending_asset_commit = std::pair{doc::NodeId{stage.value()}, asset_state.director_asset_cohort.digest};
     }
-    if (logged_asset_cohort != director_asset_cohort) {
+    if (asset_state.logged_asset_cohort != asset_state.director_asset_cohort) {
         std::cout << "asset-publication control-frame=" << control_frame.value()
-                  << " ready=" << director_asset_cohort.ready_members << '/' << director_asset_cohort.members
-                  << " reports=" << director_asset_cohort.reported_members
-                  << " digest=" << director_asset_cohort.digest
-                  << " activation=" << last_asset_commit_frame
-                  << " visible=" << director_asset_cohort.visible_commit
-                  << " all-visible=" << director_asset_cohort.visible << '\n';
-        logged_asset_cohort = director_asset_cohort;
+                  << " ready=" << asset_state.director_asset_cohort.ready_members << '/' << asset_state.director_asset_cohort.members
+                  << " reports=" << asset_state.director_asset_cohort.reported_members
+                  << " digest=" << asset_state.director_asset_cohort.digest
+                  << " activation=" << asset_state.last_asset_commit_frame
+                  << " visible=" << asset_state.director_asset_cohort.visible_commit
+                  << " all-visible=" << asset_state.director_asset_cohort.visible << '\n';
+        asset_state.logged_asset_cohort = asset_state.director_asset_cohort;
     }
 }
 
@@ -732,7 +732,7 @@ PhaseExit DirectorShowLoop::present_output(DirectorTick &tick) {
         const AuthorityGate::Away presenting{authority_gate};
         if (render_scene &&
             (switcher_progress.active || loop_blend.has_value())) {
-            status = presenter->present(
+            status = presentation.presenter->present(
                 transition_from_frame, transition_to_frame,
                 static_cast<float>(loop_blend.has_value()
                                        ? loop_blend->mix()
@@ -741,10 +741,10 @@ PhaseExit DirectorShowLoop::present_output(DirectorTick &tick) {
                 scene::whole(scene_frame.canvas));
         } else {
             status = render_scene
-                         ? presenter->present(
+                         ? presentation.presenter->present(
                                scene_frame, program_compositor_graph,
                                scene::whole(scene_frame.canvas))
-                         : presenter->present(input);
+                         : presentation.presenter->present(input);
         }
     }
 
@@ -752,12 +752,12 @@ PhaseExit DirectorShowLoop::present_output(DirectorTick &tick) {
     // it agrees with the nodes' feed maps.
     if (options.output) {
         const auto &document = scheduler.sealed_document();
-        if (!feed_loaded || document.version().value() != feed_version) {
-            feed_model.reset(document);
-            feed_version = document.version().value();
-            feed_loaded = true;
+        if (!models.feed_loaded || document.version().value() != models.feed_version) {
+            models.feed_model.reset(document);
+            models.feed_version = document.version().value();
+            models.feed_loaded = true;
         }
-        feed_map = feed_model.evaluate(
+        feed_map = models.feed_model.evaluate(
             scene::SceneTime{input.show_frame.value(), input.rate.numerator,
                              input.rate.denominator});
     }
@@ -767,7 +767,7 @@ PhaseExit DirectorShowLoop::present_output(DirectorTick &tick) {
         closed = true;
         break;
     case show::PresenterStatus::Failed:
-        ++present_failures;
+        ++presentation.present_failures;
         break;
     case show::PresenterStatus::Deferred:
     case show::PresenterStatus::Presented:
@@ -775,18 +775,18 @@ PhaseExit DirectorShowLoop::present_output(DirectorTick &tick) {
         break;
     }
 
-    if (!options.edit && presenter != nullptr &&
-        presenter->renders_scenes()) {
-        observed_local_renderer = runtime_renderer_readiness(
-            presenter->renderer_readiness());
+    if (!options.edit && presentation.presenter != nullptr &&
+        presentation.presenter->renders_scenes()) {
+        cluster_state.observed_local_renderer = runtime_renderer_readiness(
+            presentation.presenter->renderer_readiness());
     }
 
-    if (presenter != nullptr) {
-        for (auto command = presenter->take_command();
+    if (presentation.presenter != nullptr) {
+        for (auto command = presentation.presenter->take_command();
              command != show::PresenterCommand::None;
-             command = presenter->take_command()) {
+             command = presentation.presenter->take_command()) {
             try {
-                operator_commands.push_back(command);
+                requests.operator_commands.push_back(command);
             } catch (const std::bad_alloc &) {
                 std::cerr
                     << "could not queue an operator transport command\n";
