@@ -107,8 +107,8 @@ void stage_views() {
   };
   // Every Stage view rendered: nothing failed or was refused.
   const auto rendered = [&] {
-    return stage_status.headline.find("FAILED") == std::string::npos &&
-           stage_status.headline.find("UNAVAILABLE") == std::string::npos;
+    return stage_status.headline.find("failed") == std::string::npos &&
+           stage_status.headline.find("unavailable") == std::string::npos;
   };
   frame();
   SDL_Window *window = nullptr;

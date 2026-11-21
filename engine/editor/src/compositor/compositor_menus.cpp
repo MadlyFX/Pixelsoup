@@ -171,24 +171,24 @@ void CompositorPanel::build_menus(Frame &f) {
     const std::size_t count = selected_nodes_.size();
     switch (context_menu_->kind) {
     case CompositorSelectionKind::Node:
-      item("RENAME", "F2", ContextAction::Rename);
-      item("DUPLICATE", "CTRL+D", ContextAction::Duplicate);
-      item("COPY", "CTRL+C", ContextAction::Copy);
-      item(count > 1U ? "DELETE " + std::to_string(count) + " NODES" : "DELETE",
-           "DEL", ContextAction::Delete,
+      item("Rename", "F2", ContextAction::Rename);
+      item("Duplicate", "Ctrl+D", ContextAction::Duplicate);
+      item("Copy", "Ctrl+C", ContextAction::Copy);
+      item(count > 1U ? "Delete " + std::to_string(count) + " nodes" : "Delete",
+           "Del", ContextAction::Delete,
            selection_delete(compositor_graph).has_value());
-      item("ALIGN LEFT", {}, ContextAction::AlignLeft, count >= 2U, true);
-      item("ALIGN RIGHT", {}, ContextAction::AlignRight, count >= 2U);
-      item("ALIGN TOP", {}, ContextAction::AlignTop, count >= 2U);
-      item("ALIGN BOTTOM", {}, ContextAction::AlignBottom, count >= 2U);
-      item("DISTRIBUTE ACROSS", {}, ContextAction::DistributeHorizontal,
+      item("Align left", {}, ContextAction::AlignLeft, count >= 2U, true);
+      item("Align right", {}, ContextAction::AlignRight, count >= 2U);
+      item("Align top", {}, ContextAction::AlignTop, count >= 2U);
+      item("Align bottom", {}, ContextAction::AlignBottom, count >= 2U);
+      item("Distribute across", {}, ContextAction::DistributeHorizontal,
            count >= 3U);
-      item("DISTRIBUTE DOWN", {}, ContextAction::DistributeVertical,
+      item("Distribute down", {}, ContextAction::DistributeVertical,
            count >= 3U);
-      item("STRAIGHTEN CONNECTION", "Q", ContextAction::Straighten, true, true);
-      item(count >= 2U ? "ARRANGE SELECTION" : "ARRANGE GRAPH", {},
+      item("Straighten connection", "Q", ContextAction::Straighten, true, true);
+      item(count >= 2U ? "Arrange selection" : "Arrange graph", {},
            ContextAction::Arrange);
-      item("COMMENT SELECTION", "C", ContextAction::CommentSelection);
+      item("Comment selection", "C", ContextAction::CommentSelection);
       {
         // Collapses them all unless every one already is.
         const bool all_folded = std::all_of(
@@ -198,39 +198,40 @@ void CompositorPanel::build_menus(Frame &f) {
                   compositor_graph.node(id);
               return node != nullptr && collapsed(*node);
             });
-        item(std::string{all_folded ? "EXPAND" : "COLLAPSE"} +
-                 (count > 1U ? " NODES" : ""),
-             {}, ContextAction::Collapse, count >= 1U, true);
+        item(std::string{all_folded ? "Expand" : "Collapse"} +
+                 (count > 1U ? " nodes" : ""),
+             {}, all_folded ? ContextAction::Expand : ContextAction::Collapse,
+             count >= 1U, true);
         const auto [targets, all_bypassed] = f.bypass_targets();
-        item(!targets.empty() && all_bypassed ? "RESTORE" : "BYPASS", "D",
+        item(!targets.empty() && all_bypassed ? "Restore" : "Bypass", "D",
              ContextAction::Bypass, !targets.empty());
       }
       break;
     case CompositorSelectionKind::Edge: {
       const compositor::GraphEdge *const edge =
           compositor_graph.edge(context_menu_->target);
-      item("ADD REROUTE POINT", "DOUBLE-CLICK", ContextAction::AddPoint,
+      item("Add reroute point", "Double-click", ContextAction::AddPoint,
            edge != nullptr && edge->points.size() < compositor::max_wire_points);
-      item("DISCONNECT", "ALT+CLICK", ContextAction::Disconnect);
+      item("Disconnect", "Alt+click", ContextAction::Disconnect);
       // Where the wire shares its input, its place in the input's order.
       const auto earlier = f.order_neighbour(context_menu_->target, -1);
       const auto later = f.order_neighbour(context_menu_->target, 1);
       if (earlier.has_value() || later.has_value()) {
-        item("MOVE EARLIER", {}, ContextAction::MoveEarlier,
+        item("Move earlier", {}, ContextAction::MoveEarlier,
              earlier.has_value(), true);
-        item("MOVE LATER", {}, ContextAction::MoveLater, later.has_value());
+        item("Move later", {}, ContextAction::MoveLater, later.has_value());
       }
       break;
     }
     case CompositorSelectionKind::Comment:
-      item("RENAME", "F2", ContextAction::Rename);
+      item("Rename", "F2", ContextAction::Rename);
       for (core::u8 index = 0U; index < compositor::comment_color_count;
            ++index) {
-        item(std::string{"COLOUR  "} + std::string{comment_color_name(index)},
+        item(std::string{"Colour  "} + std::string{comment_color_name(index)},
              {}, ContextAction::Colour, true, index == 0U);
         context_items.back().color = index;
       }
-      item("DELETE", "DEL", ContextAction::Delete, true, true);
+      item("Delete", "Del", ContextAction::Delete, true, true);
       break;
     case CompositorSelectionKind::None:
       break;
@@ -286,9 +287,13 @@ void CompositorPanel::draw_node_search(Frame &f) {
       }
     }
     if (node_menu_.has_value()) {
+      // A floating card: rounded, with its shadow under it.
+      ctx.shadow(menu_bounds, ctx.theme().radius);
+      ctx.rounded(menu_bounds, scale(ctx.theme().panel, 1.04F),
+                  ctx.theme().radius);
+      ctx.rounded_outline(menu_bounds, ctx.theme().widget_hover,
+                          ctx.theme().radius);
       ctx.push_clip(menu_bounds);
-      ctx.panel(menu_bounds, scale(ctx.theme().panel, 1.04F));
-      ctx.outline(menu_bounds, ctx.theme().widget_hover);
       const std::string placeholder =
           node_menu_->from.has_value()
               ? std::string{"Add a node taking "} +
@@ -312,7 +317,7 @@ void CompositorPanel::draw_node_search(Frame &f) {
         ctx.label(gui::Rect{menu_bounds.x + 10.0F, row_y,
                             std::max(menu_bounds.width - 20.0F, 0.0F),
                             menu_row_height},
-                  "NO NODES FOUND", ctx.theme().text_muted);
+                  "No nodes found", ctx.theme().text_muted);
       }
       for (std::size_t index = first;
            index < menu_items.size() && index < first + menu_visible_rows;
@@ -330,14 +335,17 @@ void CompositorPanel::draw_node_search(Frame &f) {
           node_menu_->highlight = index;
         }
         const bool highlighted = index == node_menu_->highlight;
-        ctx.panel(row, highlighted ? ctx.theme().widget_hover : ctx.theme().row);
-        ctx.panel(gui::Rect{row.x, row.y, 3.0F, row.height},
-                  compositor_node_color(ctx, entry.item->kind));
+        ctx.rounded(row,
+                    highlighted ? ctx.theme().widget_hover : ctx.theme().row,
+                    ctx.theme().radius_small);
+        ctx.rounded(gui::Rect{row.x + 3.0F, row.y + 5.0F, 3.0F,
+                              std::max(row.height - 10.0F, 0.0F)},
+                    compositor_node_color(ctx, entry.item->kind), 1.5F);
         std::string label{compositor::node_kind_name(entry.item->kind)};
         if (entry.input.has_value()) {
           const auto ports = compositor::input_ports(entry.item->kind);
-          label += "  >  ";
-          label += ports[*entry.input].name;
+          label += "  -  ";
+          label += gui::sentence_case(ports[*entry.input].name);
         }
         ctx.label(gui::Rect{row.x + 10.0F, row.y,
                             std::max(row.width - 14.0F, 0.0F), row.height},
@@ -386,9 +394,12 @@ void CompositorPanel::draw_context_menu(Frame &f) {
     if (ctx.key_pressed(gui::Key::Escape)) {
       context_menu_.reset();
     } else {
+      ctx.shadow(context_bounds, ctx.theme().radius);
+      ctx.rounded(context_bounds, scale(ctx.theme().panel, 1.04F),
+                  ctx.theme().radius);
+      ctx.rounded_outline(context_bounds, ctx.theme().widget_hover,
+                          ctx.theme().radius);
       ctx.push_clip(context_bounds);
-      ctx.panel(context_bounds, scale(ctx.theme().panel, 1.04F));
-      ctx.outline(context_bounds, ctx.theme().widget_hover);
       float row_y = context_bounds.y + 4.0F;
       for (std::size_t index = 0U; index < context_items.size(); ++index) {
         const ContextItem &entry = context_items[index];
@@ -407,13 +418,13 @@ void CompositorPanel::draw_context_menu(Frame &f) {
               ctx.grab(gui::ui_id(id_, "compositor.context_item", index), row);
         }
         if (interaction.hovered) {
-          ctx.panel(row, ctx.theme().widget_hover);
+          ctx.rounded(row, ctx.theme().widget_hover, ctx.theme().radius_small);
         }
         float text_x = row.x + 10.0F;
         if (entry.action == ContextAction::Colour) {
-          ctx.panel(gui::Rect{row.x + 10.0F, row.y + 6.0F, 11.0F,
-                              row.height - 12.0F},
-                    comment_color(entry.color));
+          ctx.rounded(gui::Rect{row.x + 10.0F, row.y + 6.0F, 11.0F,
+                                row.height - 12.0F},
+                      comment_color(entry.color), 2.0F);
           text_x += 18.0F;
         }
         const gui::UiColor text = !entry.enabled ? with_alpha(ctx.theme().text_muted, 0.5F)
@@ -484,9 +495,11 @@ void CompositorPanel::draw_context_menu(Frame &f) {
         f.toggle_bypass();
         break;
       case ContextAction::Collapse:
+      case ContextAction::Expand:
         if (const compositor::GraphNode *const node =
                 compositor_graph.node(menu.target)) {
-          f.toggle_collapse(node->node, chosen->label.starts_with("COLLAPSE"));
+          f.toggle_collapse(node->node,
+                            chosen->action == ContextAction::Collapse);
         }
         break;
       case ContextAction::AddPoint:

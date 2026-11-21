@@ -1280,10 +1280,10 @@ struct TimelinePanel::FrameScratch final {
   bool clip_move_feedback{};
   std::string clip_drag_label;
   std::optional<float> layer_drop_landing_y;
-  std::string layer_drag_label{"LAYER"};
+  std::string layer_drag_label{"Layer"};
   bool layer_assignment_feedback{};
   std::optional<float> lane_drop_landing_y;
-  std::string lane_drag_label{"TRACK"};
+  std::string lane_drag_label{"Track"};
   bool lane_drag_feedback{};
   // An open popup masks the pointer for what lies under it.
   bool popup_pointer_blocked{};

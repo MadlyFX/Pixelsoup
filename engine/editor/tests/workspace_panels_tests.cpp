@@ -739,7 +739,7 @@ void compositor_scene_layers_show_the_referenced_element_name() {
   UI_CHECK(editor::compositor_scene_layer_detail(model.node, items) ==
            "Robot Closeup");
   UI_CHECK(editor::compositor_scene_layer_detail(doc::NodeId{2000U}, items) ==
-           "OBJECT #2000");
+           "Object #2000");
 }
 
 void compositor_toolbar_reports_effect_add_intents() {
@@ -1157,7 +1157,7 @@ void compositor_diagnostics_are_explained_in_plain_language() {
   }
   UI_CHECK(editor::compositor_diagnostic_message(compositor::GraphDiagnostic{
                compositor::DiagnosticCode::IncompatiblePorts, {}, {}, 0U}) ==
-           "A wire joins different kinds of port; filters go into FILTERS");
+           "A wire joins different kinds of port; filters go into Filters");
   UI_CHECK(editor::compositor_diagnostic_message(compositor::GraphDiagnostic{
                compositor::DiagnosticCode::MissingOutput, {}, {}, 0U}) ==
            "Add and connect one Output node");
@@ -3405,11 +3405,11 @@ void content_labels_distinguish_missing_stale_and_verification_failures() {
   node.assets_missing = 2U;
   node.assets_mismatched = 3U;
   UI_CHECK(editor::output_node_content_label(node) ==
-           "ASSETS MISSING 2 / STALE 3");
+           "Assets missing 2 / stale 3");
 
   node.content = editor::OutputMonitorState::Node::ContentStatus::Error;
   node.assets_verification_failed = 4U;
-  UI_CHECK(editor::output_node_content_label(node) == "ASSET VERIFY FAILED 4");
+  UI_CHECK(editor::output_node_content_label(node) == "Asset verify failed 4");
 }
 
 // A node whose displays never opened reports nothing for its renderer or its
@@ -3469,36 +3469,36 @@ void output_failures_are_named_and_distinct_from_asset_failures() {
   node.output = OutputStatus::DisplayMirrored;
   UI_CHECK(node.output_failed());
   const auto mirrored = editor::output_node_deployment_label(node);
-  UI_CHECK(mirrored == "BOUND DISPLAY MIRRORS ANOTHER - EXTEND THE DESKTOP");
+  UI_CHECK(mirrored == "Bound display mirrors another - extend the desktop");
 
   node.output = OutputStatus::PresenterRefused;
   const auto refused = editor::output_node_deployment_label(node);
-  UI_CHECK(refused == "DISPLAY DOES NOT OFFER THE SAVED MODE");
+  UI_CHECK(refused == "Display does not offer the saved mode");
   UI_CHECK(refused != mirrored);
 
   node.output = OutputStatus::DisplayMissing;
   UI_CHECK(editor::output_node_deployment_label(node) !=
-           "BOUND DISPLAY IS CONNECTED BUT SWITCHED OFF");
+           "Bound display is connected but switched off");
   node.output = OutputStatus::DisplayInactive;
   UI_CHECK(editor::output_node_deployment_label(node) ==
-           "BOUND DISPLAY IS CONNECTED BUT SWITCHED OFF");
+           "Bound display is connected but switched off");
 
   // A display fault says nothing about the assets, and the asset label must
   // not start describing one.
   node.content = editor::OutputMonitorState::Node::ContentStatus::Ready;
   node.assets_required = 2U;
   node.assets_ready = 2U;
-  UI_CHECK(editor::output_node_content_label(node) == "ASSETS 2/2 READY");
+  UI_CHECK(editor::output_node_content_label(node) == "Assets 2/2 ready");
 }
 
 void process_running_is_distinct_from_editor_control() {
   editor::OutputMonitorState::Node node{};
   node.status = editor::OutputMonitorState::Node::Status::Running;
-  UI_CHECK(editor::output_node_connection_label(node) == "CONNECTING");
+  UI_CHECK(editor::output_node_connection_label(node) == "Connecting");
   node.connection = editor::OutputMonitorState::Node::Connection::CatchingUp;
-  UI_CHECK(editor::output_node_connection_label(node) == "CATCHING UP");
+  UI_CHECK(editor::output_node_connection_label(node) == "Catching up");
   node.connection = editor::OutputMonitorState::Node::Connection::Live;
-  UI_CHECK(editor::output_node_connection_label(node) == "LIVE");
+  UI_CHECK(editor::output_node_connection_label(node) == "Live");
 }
 
 void output_monitor_scroll_reaches_later_cluster_nodes() {
@@ -4742,7 +4742,7 @@ void stage_status_names_what_particle_effects_are_waiting_for() {
   };
   // Refusals are failures with what to do about them.
   auto shown = status([](auto& g) { g.particles_unsupported = 1U; });
-  UI_CHECK(!shown.loading && shown.headline == "STAGE ASSET LOAD FAILED");
+  UI_CHECK(!shown.loading && shown.headline == "Stage asset load failed");
   UI_CHECK(shown.detail.find(mediaserver::render::particle_runtime_built
                                  ? "Advanced renderer"
                                  : "does not include particle effects") != std::string::npos);
@@ -4765,33 +4765,33 @@ void program_publication_status_reports_the_actual_wait() {
   cluster.asset_cohort.observe(nullptr);
   cluster.asset_waiting_node = 3;
   status = editor::program_asset_status(local, {}, 7, true, cluster, {});
-  UI_CHECK(status.headline == "WAITING FOR OUTPUT NODE 3");
+  UI_CHECK(status.headline == "Waiting for output node 3");
   UI_CHECK(status.detail.starts_with("1/2 renderers ready"));
   cluster.asset_waiting_node.reset();
   status = editor::program_asset_status(local, {19, 10, 42}, 7, true, cluster, {});
   UI_CHECK(status.detail.find("3 control frames") != std::string::npos);
   UI_CHECK(status.routine);
   status = editor::program_asset_status(local, {19, 10, 42}, 11, true, cluster, {});
-  UI_CHECK(status.headline == "PROGRAM ACTIVATION MISSED");
+  UI_CHECK(status.headline == "Program activation missed");
   UI_CHECK(status.detail.find("retried") != std::string::npos);
   // A missed activation is the only wait the monitor raises at once.
   UI_CHECK(!status.routine);
   local.visible_commit = 10;
   status = editor::program_asset_status(local, {19, 10, 42}, 11, true, cluster, {});
-  UI_CHECK(status.headline == "CONFIRMING OUTPUT UPDATE" && status.routine);
+  UI_CHECK(status.headline == "Confirming output update" && status.routine);
   const auto expired = 10 + core::asset_commit_confirmation_frames;
-  UI_CHECK(editor::program_asset_status(local, {19, 10, 42}, expired - 1, true, cluster, {}).headline == "CONFIRMING OUTPUT UPDATE");
+  UI_CHECK(editor::program_asset_status(local, {19, 10, 42}, expired - 1, true, cluster, {}).headline == "Confirming output update");
   status = editor::program_asset_status(local, {19, 10, 42}, expired, true, cluster, {});
-  UI_CHECK(status.waiting && status.headline == "OUTPUT ACTIVATION MISSED");
+  UI_CHECK(status.waiting && status.headline == "Output activation missed");
   UI_CHECK(status.detail.find("retried") != std::string::npos);
-  UI_CHECK(editor::program_asset_status(local, {19, 10, 42}, expired + 10000, true, cluster, {}).headline == "OUTPUT ACTIVATION MISSED");
+  UI_CHECK(editor::program_asset_status(local, {19, 10, 42}, expired + 10000, true, cluster, {}).headline == "Output activation missed");
   status = editor::program_asset_status(local, {19, expired + 31, 42}, expired + 1, true, cluster, {});
-  UI_CHECK(status.headline == "RETRYING OUTPUT UPDATE" && !status.routine);
+  UI_CHECK(status.headline == "Retrying output update" && !status.routine);
   UI_CHECK(status.detail.find("30 control frames") != std::string::npos);
   cluster.asset_waiting_node = 3;
-  UI_CHECK(editor::program_asset_status(local, {19, 10, 42}, expired, true, cluster, {}).headline == "WAITING FOR OUTPUT NODE 3");
+  UI_CHECK(editor::program_asset_status(local, {19, 10, 42}, expired, true, cluster, {}).headline == "Waiting for output node 3");
   cluster.asset_waiting_node.reset();
-  UI_CHECK(editor::program_asset_status(local, {}, expired, true, cluster, {}).headline == "WAITING TO UPDATE PROGRAM");
+  UI_CHECK(editor::program_asset_status(local, {}, expired, true, cluster, {}).headline == "Waiting to update program");
   cluster.asset_cohort.visible = true;
   UI_CHECK(!editor::program_asset_status(local, {19, 10, 42}, 11, true, cluster, {}).waiting);
 }

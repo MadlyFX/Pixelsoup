@@ -42,7 +42,7 @@ void ViewportPanel::draw_overlays(Frame& f) {
     auto& projected_surfaces = f.projected_surfaces;
     gui::UiDrawList& list = ctx.draw_list();
     if (role_ == ViewportRole::Stage && show_grid_) {
-        const float step = draw_grid(list, frame.image, scene);
+        const float step = draw_grid(list, ctx.theme(), frame.image, scene);
         const std::string text = "Grid " + format_metres(step);
         // The grid's spacing in the bottom-right corner.
         gui::Rect foot = gui::inset(frame.image,
@@ -67,7 +67,7 @@ void ViewportPanel::draw_overlays(Frame& f) {
                 const gui::UiPoint label_at =
                     to_ui(frame.image, scene.canvas, centre);
                 const std::string fallback_name =
-                    "SURFACE " +
+                    "Surface " +
                     std::to_string(projected.surface->node.value());
                 ctx.label(gui::Rect{label_at.x + 8.0F, label_at.y - 18.0F,
                                     190.0F, 18.0F},
@@ -78,7 +78,7 @@ void ViewportPanel::draw_overlays(Frame& f) {
                 if (projected.visual.fallback && is_selected) {
                     ctx.label(gui::Rect{label_at.x + 8.0F, label_at.y + 8.0F,
                                         190.0F, 18.0F},
-                              "CALIBRATION BOUNDS (MESH UNAVAILABLE)",
+                              "Calibration bounds (mesh unavailable)",
                               surface_fallback);
                 }
             }
@@ -92,12 +92,13 @@ void ViewportPanel::draw_overlays(Frame& f) {
         // shows the viewpoint it was given.
         for (const scene::SceneCamera& placed : scene.cameras) {
             draw_camera_overlay(
-                list, frame.image, scene, placed.camera,
+                list, ctx.theme(), frame.image, scene, placed.camera,
                 std::find(selection.begin(), selection.end(), placed.node) !=
                     selection.end());
         }
         if (camera_overlay != nullptr && scene.cameras.empty()) {
-            draw_camera_overlay(list, frame.image, scene, *camera_overlay);
+            draw_camera_overlay(list, ctx.theme(), frame.image, scene,
+                                *camera_overlay);
         }
         draw_light_overlays(ctx, list, frame.image, scene, selection, primary);
     }
@@ -147,7 +148,7 @@ void ViewportPanel::draw_overlays(Frame& f) {
                 foot = gui::cut_bottom(foot, 22.0F);
                 const gui::Rect badge =
                     gui::cut_left(foot, ctx.font_width(text) + 14.0F);
-                ctx.panel(badge, gui::UiColor{0.04F, 0.05F, 0.06F, 0.82F});
+                ctx.panel(badge, ctx.theme().overlay);
                 ctx.label(gui::inset(badge, gui::Padding{7.0F, 0.0F, 0.0F, 0.0F}),
                           text, ctx.theme().text);
                 ctx.tooltip(badge,
@@ -192,7 +193,7 @@ void ViewportPanel::draw_gizmos(Frame& f) {
                 ctx.label(gui::Rect{surface_gizmo.origin.x + 54.0F,
                                     surface_gizmo.origin.y - 10.0F, 34.0F,
                                     18.0F},
-                          "YAW", surface_yaw);
+                          "Yaw", surface_yaw);
             }
         } else {
             const GizmoAxis active =
@@ -242,9 +243,8 @@ void ViewportPanel::draw_gizmos(Frame& f) {
         const float y0 = std::min(marquee_y_, ctx.pointer_y());
         const float x1 = std::max(marquee_x_, ctx.pointer_x());
         const float y1 = std::max(marquee_y_, ctx.pointer_y());
-        list.add_rect(x0, y0, x1 - x0, y1 - y0,
-                      gui::UiColor{0.35F, 0.62F, 1.0F, 0.12F});
-        const gui::UiColor edge{0.45F, 0.70F, 1.0F, 0.95F};
+        const gui::UiColor edge = ctx.theme().marquee;
+        list.add_rect(x0, y0, x1 - x0, y1 - y0, gui::fade(edge, 0.12F));
         line(list, gui::UiPoint{x0, y0}, gui::UiPoint{x1, y0}, 1.0F, edge);
         line(list, gui::UiPoint{x1, y0}, gui::UiPoint{x1, y1}, 1.0F, edge);
         line(list, gui::UiPoint{x1, y1}, gui::UiPoint{x0, y1}, 1.0F, edge);

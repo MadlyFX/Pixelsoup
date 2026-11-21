@@ -22,7 +22,7 @@ namespace mediaserver::editor::shell_detail {
                    : (active ? ui.theme().accent : ui.theme().header));
   ui.label_centered(bounds, label,
                     !enabled ? ui.theme().text_muted
-                             : (active ? gui::UiColor{0.920F, 0.970F, 1.000F, 1.0F}
+                             : (active ? ui.theme().text_engaged
                                        : ui.theme().text));
   return enabled && it.clicked;
 }
@@ -113,10 +113,33 @@ void draw_brand_mark(gui::UiContext &ui, float x, float y) {
   theme.text = dim(theme.text, 0.82F);
   theme.text_muted = dim(theme.text_muted, 0.85F);
   theme.glow *= 0.45F;
+  // Surfaces of their own: dimmed with the panels.
+  theme.feed_canvas = dim(theme.feed_canvas, 0.7F);
+  theme.feed_window = dim(theme.feed_window, 0.7F);
+  // Words and marks that sit in a panel come down with its text.
+  theme.text_engaged = dim(theme.text_engaged, 0.82F);
+  theme.object_mark = dim(theme.object_mark, 0.85F);
+  // Hues that name a kind of thing - a channel, a grade section, a port, a
+  // node category, a device - drop a little less than text, so they stay
+  // tellable apart without becoming the brightest thing in a dark room.
+  for (gui::UiColor *hue :
+       {&theme.channel_red, &theme.channel_green, &theme.channel_blue,
+        &theme.grade_lift_gamma_gain, &theme.grade_contrast,
+        &theme.grade_white_balance, &theme.white_balance_cool,
+        &theme.white_balance_warm, &theme.port_image, &theme.port_effect,
+        &theme.port_transform_set, &theme.port_filter, &theme.node_color,
+        &theme.node_keying, &theme.node_blur, &theme.node_texture,
+        &theme.node_effects, &theme.device_led_processor,
+        &theme.device_led_wall, &theme.signal_video}) {
+    *hue = dim(*hue, 0.85F);
+  }
   // The gizmo and the laser pointer keep their daylight values. Like the
   // playhead and the state colours they are instruments drawn over the
   // picture, not surfaces behind it, and the axis an operator has to grab at
-  // three in the morning is the last thing to dim.
+  // three in the morning is the last thing to dim. So do the rest of a 3D
+  // view's overlay (grid, frustum, marquee), the plates under words drawn
+  // over the picture, shadows and scrims (already black), and the inks on
+  // lit lamps, whose fills do not dim either.
   return theme;
 }
 
@@ -546,7 +569,7 @@ draw_application_header(gui::UiContext &ui, float width,
       ui.rounded(key, theme.widget, key.height * 0.5F);
     }
     ui.label_centered(key, "GO",
-                      live ? gui::UiColor{0.16F, 0.03F, 0.13F, 1.0F} : theme.text_muted);
+                      live ? theme.cue_ink : theme.text_muted);
     ui.tooltip(go, "GO: run from a hold, release a loop, or play to the next cue");
     actions.go = any_cue && it.clicked;
   }
@@ -590,13 +613,13 @@ draw_application_header(gui::UiContext &ui, float width,
     // tile of six lit emitters in the card's colour.
     const gui::Rect tile{card.x + 7.0F, card.y + 7.0F, 52.0F, 32.0F};
     if (picture != nullptr) {
-      ui.rounded(tile, gui::UiColor{0.0F, 0.0F, 0.0F, 1.0F}, 8.0F);
+      ui.rounded(tile, gui::UiColor{0.0F, 0.0F, 0.0F, 1.0F}, theme.radius);
       static_cast<void>(ui.image_fit(tile, *picture, show.program_aspect));
       ui.draw_list().add_corner_mask(tile.x, tile.y, tile.width, tile.height,
-                                     8.0F, theme.header);
-      ui.rounded_outline(tile, gui::fade(color, 0.5F), 8.0F);
+                                     theme.radius, theme.header);
+      ui.rounded_outline(tile, gui::fade(color, 0.5F), theme.radius);
     } else {
-      ui.rounded(tile, gui::fade(color, 0.16F), 8.0F);
+      ui.rounded(tile, gui::fade(color, 0.16F), theme.radius);
       for (std::size_t index = 0U; index < 6U; ++index) {
         const float cx = tile.x + 16.0F + 10.0F * static_cast<float>(index % 3U);
         const float cy = tile.y + 11.0F + 10.0F * static_cast<float>(index / 3U);
@@ -840,7 +863,7 @@ void draw_application_menu_overlay(gui::UiContext &ui,
     gui::Rect shadow = bounds;
     shadow.x += 3.0F;
     shadow.y += 4.0F;
-    ui.panel(shadow, gui::UiColor{0.0F, 0.0F, 0.0F, 0.35F});
+    ui.panel(shadow, ui.theme().shadow);
     ui.panel(bounds, ui.theme().panel);
     ui.outline(bounds, ui.theme().border);
     ui.push_clip(bounds);

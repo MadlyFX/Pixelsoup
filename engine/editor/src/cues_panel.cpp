@@ -41,13 +41,13 @@ constexpr core::u32 sent_marker_draws = 240U;
 [[nodiscard]] std::string_view action_word(scene::CueAction cue) noexcept {
   switch (cue) {
   case scene::CueAction::Hold:
-    return "HOLD";
+    return "Hold";
   case scene::CueAction::Loop:
-    return "LOOP";
+    return "Loop";
   case scene::CueAction::None:
     break;
   }
-  return "MARK";
+  return "Mark";
 }
 
 [[nodiscard]] std::string seconds_text(core::u64 frames,
@@ -276,7 +276,7 @@ CuesPanelFrame CuesPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   ctx.panel(header, theme.header);
   {
     gui::Rect title = gui::inset(header, 10.0F, 0.0F);
-    ctx.label(gui::cut_left(title, 120.0F), "CUE STACK", theme.text_muted);
+    ctx.label(gui::cut_left(title, 120.0F), "Cue stack", theme.text_muted);
   }
   {
     // Laid in from the right edge, the first switch outermost.
@@ -300,14 +300,14 @@ CuesPanelFrame CuesPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
       ctx.tooltip(button, tip);
       return it.clicked;
     };
-    if (toggle("armed", timeline.cues_armed ? "ARMED" : "CUES OFF",
+    if (toggle("armed", timeline.cues_armed ? "Armed" : "Cues off",
                timeline.cues_armed,
                "Armed, the show stops on Hold cues and repeats Loop "
                "sections; off, it plays straight through",
                timeline_marker_color(0U))) {
       frame.cues_armed = !timeline.cues_armed;
     }
-    if (toggle("markers", "MARKERS", show_markers_,
+    if (toggle("markers", "Markers", show_markers_,
                "List plain markers among the cues", theme.accent)) {
       show_markers_ = !show_markers_;
     }
@@ -362,26 +362,26 @@ CuesPanelFrame CuesPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
     } else if (!timeline.cues_armed) {
       state = "CUES OFF  playing straight through";
     } else if (timeline.held_cue != doc::NodeId{}) {
-      state = "HOLDING  " + describe(timeline.held_cue);
+      state = "Holding  " + describe(timeline.held_cue);
       state_color = theme.playhead;
     } else if (timeline.looping_cue != doc::NodeId{}) {
-      state = "LOOPING  " + describe(timeline.looping_cue);
+      state = "Looping  " + describe(timeline.looping_cue);
       if (timeline.frames_to_loop_restart.has_value()) {
         state += "   again in " +
                  seconds_text(*timeline.frames_to_loop_restart, timeline);
       }
       state_color = theme.accent;
     } else if (timeline.playing) {
-      state = "RUNNING";
+      state = "Running";
       state_color = theme.good;
     } else {
-      state = "STOPPED";
+      state = "Stopped";
     }
     ctx.label(gui::cut_top(lines, line_height), state, state_color);
     static_cast<void>(gui::cut_top(lines, 2.0F));
     if (any_cue && timeline.cues_armed &&
         timeline.next_cue != doc::NodeId{}) {
-      std::string next = "NEXT  " + describe(timeline.next_cue);
+      std::string next = "Next  " + describe(timeline.next_cue);
       if (timeline.playing && timeline.frames_to_next_cue.has_value()) {
         next += "   in " + seconds_text(*timeline.frames_to_next_cue, timeline);
       } else if (const auto index = find(timeline.next_cue)) {
@@ -425,12 +425,12 @@ CuesPanelFrame CuesPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
     ctx.label(gui::cell(column, columns), text, theme.text_muted);
   };
   heading(number_column, "#");
-  heading(name_column, "NAME");
-  heading(action_column, "ACTION");
-  heading(time_column, "TIME");
+  heading(name_column, "Name");
+  heading(action_column, "Action");
+  heading(time_column, "Time");
   if (timing_columns) {
-    heading(wait_column, "WAIT");
-    heading(fade_column, "FADE");
+    heading(wait_column, "Wait");
+    heading(fade_column, "Fade");
   }
   std::optional<std::size_t> timing_subject;
   if (!timing_columns) {
@@ -442,7 +442,7 @@ CuesPanelFrame CuesPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
       }
     }
   }
-  heading(note_column, "NOTE");
+  heading(note_column, "Note");
 
   // A Loop's WAIT and FADE: a drag scrubs and lands once on release, a
   // click chooses the cue, and a double-click types seconds.
@@ -774,11 +774,11 @@ CuesPanelFrame CuesPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
       ctx.label(gui::cut_left(line, ctx.font_width(text) + 6.0F), text,
                 theme.text_muted);
     };
-    caption(tag(*timing_subject) + " WAIT");
+    caption(tag(*timing_subject) + " wait");
     const gui::Rect wait_cell =
         gui::inset(gui::cut_left(line, timing_width), 0.0F, 4.0F);
     static_cast<void>(gui::cut_left(line, 8.0F));
-    caption("FADE");
+    caption("Fade");
     const gui::Rect fade_cell =
         gui::inset(gui::cut_left(line, timing_width), 0.0F, 4.0F);
     const gui::Interaction wait_it =
@@ -818,9 +818,9 @@ CuesPanelFrame CuesPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
         frame.marker_edits.push_back(std::move(edit));
       }
     };
-    add("add hold", "+ HOLD CUE", scene::CueAction::Hold, 0U);
-    add("add loop", "+ LOOP CUE", scene::CueAction::Loop, 6U);
-    add("add marker", "+ MARKER", scene::CueAction::None, 3U);
+    add("add hold", "+ Hold cue", scene::CueAction::Hold, 0U);
+    add("add loop", "+ Loop cue", scene::CueAction::Loop, 6U);
+    add("add marker", "+ Marker", scene::CueAction::None, 3U);
   }
 
   // --- Keyboard: the desk's habits. Space and Enter are GO here, as on any

@@ -65,7 +65,7 @@ struct EditorShell::Impl final {
   std::string bake_message;
   std::string completed_bake_content;
   std::chrono::steady_clock::time_point program_wait_started{};
-  StageAssetStatus stage_assets{true, "LOADING STAGE ASSETS...",
+  StageAssetStatus stage_assets{true, "Loading stage assets...",
                                 "Preparing the first Stage image."};
   std::string ingest_message;
 
@@ -175,7 +175,7 @@ struct EditorShell::Impl final {
     // resize, so it fills its pane rather than letterboxing.
     core::u32 surface_width{};
     core::u32 surface_height{};
-    StageAssetStatus assets{true, "LOADING STAGE ASSETS...",
+    StageAssetStatus assets{true, "Loading stage assets...",
                             "Preparing the first Stage image."};
     ViewportFrame frame{};
   };

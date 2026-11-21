@@ -165,15 +165,15 @@ namespace {
 std::string_view tracking_link_state_name(TrackingLinkState state) noexcept {
   switch (state) {
   case TrackingLinkState::Idle:
-    return "IDLE";
+    return "Idle";
   case TrackingLinkState::BindFailed:
-    return "BIND FAILED";
+    return "Bind failed";
   case TrackingLinkState::Waiting:
-    return "WAITING";
+    return "Waiting";
   case TrackingLinkState::Receiving:
-    return "RECEIVING";
+    return "Receiving";
   }
-  return "IDLE";
+  return "Idle";
 }
 
 std::string_view pose_prediction_state_name(scene::PosePredictionState state) noexcept {
@@ -198,7 +198,7 @@ void LiveDataPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   gui::Rect body = bounds;
   const gui::Rect title = gui::cut_top(body, title_height);
   ctx.panel(title, ctx.theme().header);
-  ctx.label(gui::inset(title, m.inset, 0.0F), "LIVE DATA", ctx.theme().text);
+  ctx.label(gui::inset(title, m.inset, 0.0F), "Live data", ctx.theme().text);
 
   // Scrolled by what the last frame actually drew, rather than by a second
   // implementation of how tall the content is.
@@ -239,7 +239,7 @@ void LiveDataPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   };
 
   if (state.cameras.empty()) {
-    section("CAMERA TRACKING");
+    section("Camera tracking");
     row("Status", "No tracked camera", ctx.theme().text_muted,
         "Bind a feed to a camera in the Inspector");
   }
@@ -248,7 +248,7 @@ void LiveDataPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   // in, so the last camera listed is the one an operator sees on top.
   for (const TrackedCameraObservation &camera : state.cameras) {
     const TrackingRuntimeObservation &tracking = camera.tracking;
-    section(camera.name.empty() ? std::string_view{"CAMERA"}
+    section(camera.name.empty() ? std::string_view{"Camera"}
                                 : std::string_view{camera.name});
 
     // The state, coloured, because it is the one thing an operator scans for
@@ -424,7 +424,7 @@ void LiveDataPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   // could report a perfectly healthy tracker while every wall on the stage was
   // holding a stale sample.
   for (const NodeTrackingObservation &node : state.nodes) {
-    section(node.name.empty() ? std::string_view{"NODE"}
+    section(node.name.empty() ? std::string_view{"Node"}
                               : std::string_view{node.name});
     const NodeTrackingReport report = node_tracking_report(node);
     const gui::UiColor report_color =
@@ -464,7 +464,7 @@ void LiveDataPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
     }
   }
 
-  section("SHOW");
+  section("Show");
   row("Inner frustums",
       state.icvfx.inner_frustum ? "On" : "Off for the whole show",
       state.icvfx.inner_frustum ? ctx.theme().text : ctx.theme().warning);

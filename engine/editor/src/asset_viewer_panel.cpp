@@ -59,15 +59,15 @@ rendition_text(AssetViewerRendition rendition) noexcept {
   case AssetViewerRendition::None:
     return {};
   case AssetViewerRendition::Source:
-    return "SOURCE";
+    return "Source";
   case AssetViewerRendition::Unchecked:
-    return "SOURCE - NOT CHECKED";
+    return "Source - not checked";
   case AssetViewerRendition::Proxy:
-    return "PROXY";
+    return "Proxy";
   case AssetViewerRendition::ProxyUnready:
-    return "PROXY REQUIRED - NOT READY";
+    return "Proxy required - not ready";
   case AssetViewerRendition::Offline:
-    return "OFFLINE";
+    return "Offline";
   }
   return {};
 }
@@ -134,7 +134,7 @@ public:
     }
     const gui::Rect rect = gui::cut_left(chips_, width);
     static_cast<void>(gui::cut_left(chips_, 6.0F));
-    ctx_.panel(rect, alpha(color, 0.18F));
+    ctx_.rounded(rect, alpha(color, 0.18F), ctx_.theme().radius_small);
     ctx_.label(gui::inset(rect, gui::Padding{6.0F, 0.0F, 0.0F, 0.0F}), text,
                color);
     ctx_.tooltip(rect, tip);
@@ -312,23 +312,25 @@ void AssetViewerPanel::request_edit(Pass &p, SourceEditMode mode) {
 void AssetViewerPanel::history_buttons(gui::UiContext &ctx,
                                        const gui::Rect &back,
                                        const gui::Rect &forward) {
-  if (ctx.button(gui::ui_id(id_, "back"), back, "<") && history_index_ > 0U &&
-      !history_.empty()) {
+  const bool can_go_back = history_index_ > 0U && !history_.empty();
+  const bool can_go_forward = history_index_ + 1U < history_.size();
+  if (icon_button(ctx, gui::ui_id(id_, "back"), back, gui::Icon::Back,
+                  "Previous asset", false, can_go_back) &&
+      can_go_back) {
     --history_index_;
     const doc::NodeId wanted = history_[history_index_];
     asset_ = doc::NodeId{};
     open(wanted);
     // open() already reached this entry; keep the forward history.
   }
-  if (ctx.button(gui::ui_id(id_, "forward"), forward, ">") &&
-      history_index_ + 1U < history_.size()) {
+  if (icon_button(ctx, gui::ui_id(id_, "forward"), forward, gui::Icon::Forward,
+                  "Next asset", false, can_go_forward) &&
+      can_go_forward) {
     ++history_index_;
     const doc::NodeId wanted = history_[history_index_];
     asset_ = doc::NodeId{};
     open(wanted);
   }
-  ctx.tooltip(back, "Previous asset");
-  ctx.tooltip(forward, "Next asset");
 }
 
 void AssetViewerPanel::draw_header(Pass &p) {
@@ -343,13 +345,15 @@ void AssetViewerPanel::draw_header(Pass &p) {
     std::snprintf(stops.data(), stops.size(), "EV %+.1f", exposure_);
     const gui::Rect value = bar.place(56.0F, 0.0F);
     const gui::Rect minus = bar.place(22.0F);
-    if (ctx.button(gui::ui_id(id_, "ev-"), minus, "-")) {
+    if (icon_button(ctx, gui::ui_id(id_, "ev-"), minus, gui::Icon::Minus,
+                    "Exposure down half a stop")) {
       exposure_ = std::max(exposure_ - 0.5F, -8.0F);
     }
     if (ctx.button(gui::ui_id(id_, "ev0"), value, stops.data())) {
       exposure_ = 0.0F;
     }
-    if (ctx.button(gui::ui_id(id_, "ev+"), plus, "+")) {
+    if (icon_button(ctx, gui::ui_id(id_, "ev+"), plus, gui::Icon::Plus,
+                    "Exposure up half a stop")) {
       exposure_ = std::min(exposure_ + 0.5F, 8.0F);
     }
     ctx.tooltip(value, "A display-only exposure offset; click to reset");
@@ -438,7 +442,7 @@ void AssetViewerPanel::draw_header(Pass &p) {
          rendition_tooltip(rendition));
   }
   if (p.media != nullptr && p.input.decoding) {
-    chip("DECODING", theme.playhead,
+    chip("Decoding", theme.playhead,
          "Waiting for decoded frames; the last complete one is held");
   }
 }
@@ -1278,23 +1282,23 @@ void AssetViewerPanel::draw_model_header(Pass &p) {
   const auto chip = [&](std::string_view text, gui::UiColor color,
                         std::string_view tip) { bar.chip(text, color, tip); };
   if (p.model->projection_mesh) {
-    chip("PROJECTION MESH", theme.text_muted,
+    chip("Projection mesh", theme.text_muted,
          "A projection mesh: its UV0 is the mapping the wall is calibrated "
          "with, so it opens in UV checker shading");
   }
   if (model.state == AssetViewerModelState::Failed) {
-    chip("DID NOT LOAD", theme.warning, model.diagnostic);
+    chip("Did not load", theme.warning, model.diagnostic);
   } else if (p.input.load_failed) {
-    chip("LOAD FAILED", theme.warning, p.input.loading_detail);
+    chip("Load failed", theme.warning, p.input.loading_detail);
   } else if (model.state == AssetViewerModelState::Loading ||
              p.input.decoding) {
-    chip("LOADING", theme.playhead,
+    chip("Loading", theme.playhead,
          p.input.loading_detail.empty()
              ? std::string_view{"Waiting for the model's geometry or textures"}
              : p.input.loading_detail);
   }
   if (look_.environment == AssetViewerEnvironment::Hdri && !model.advanced) {
-    chip("HDRI NEEDS ADVANCED", theme.warning,
+    chip("HDRI needs Advanced", theme.warning,
          "An environment image lights a scene only in the Advanced renderer "
          "(Project Settings > Renderer)");
   }
@@ -1572,15 +1576,15 @@ void AssetViewerPanel::draw_model_parts(Pass &p, gui::FormLayout &rows) {
     const bool chosen = part_.has_value() && *part_ == index;
     const bool visible = at.bottom() > p.info.y && at.y < p.info.bottom();
     if (chosen) {
-      ctx.panel(at, theme.selection);
+      ctx.rounded(at, theme.selection, theme.radius_small);
     } else if (index % 2U == 1U) {
-      ctx.panel(at, theme.row);
+      ctx.rounded(at, theme.row, theme.radius_small);
     }
     const gui::UiColor colour = part.has_material
                                     ? swatch(part.material.base_color)
                                     : theme.text_muted;
-    ctx.panel(gui::Rect{at.x + 4.0F, at.y + 4.0F, 14.0F, at.height - 8.0F},
-              colour);
+    ctx.rounded(gui::Rect{at.x + 4.0F, at.y + 4.0F, 14.0F, at.height - 8.0F},
+                colour, theme.radius_small);
     std::array<char, 96U> factors{};
     std::snprintf(factors.data(), factors.size(), "rough %.2f  metal %.2f",
                   static_cast<double>(part.material.roughness),
@@ -1675,7 +1679,7 @@ void AssetViewerPanel::draw_model_animation(Pass &p, gui::FormLayout &rows) {
                                        (loop.right() + 10.0F),
                                    10.0F),
                           at.height - 12.0F};
-      ctx.panel(bar, theme.track);
+      ctx.rounded(bar, theme.track, bar.height * 0.5F);
       if (duration > 0.0) {
         const float head = bar.x + bar.width * static_cast<float>(shown / duration);
         ctx.panel(gui::Rect{head - 1.0F, bar.y - 3.0F, 2.0F, bar.height + 6.0F},
@@ -1696,9 +1700,9 @@ void AssetViewerPanel::draw_model_animation(Pass &p, gui::FormLayout &rows) {
                        std::string_view detail, bool chosen) {
     const gui::Rect at = rows.next(list_row_height, 1.0F);
     if (chosen) {
-      ctx.panel(at, theme.selection);
+      ctx.rounded(at, theme.selection, theme.radius_small);
     } else if (index % 2U == 1U) {
-      ctx.panel(at, theme.row);
+      ctx.rounded(at, theme.row, theme.radius_small);
     }
     ctx.label(gui::Rect{at.x + 8.0F, at.y, at.width * 0.7F, at.height}, name,
               theme.text);

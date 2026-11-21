@@ -169,10 +169,11 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
         return frame;
     }
 
-    // Sections down a column 8px in from the sides: a 23px heading carrying
-    // the section's colour and its RESET, then 25px rows 2px apart, and 5px
-    // between sections.
-    constexpr float heading_height = 23.0F;
+    // Sections down a column 8px in from the sides: a heading carrying the
+    // section's colour and its Reset key (a full control's height, inset a
+    // pixel), then 25px rows 2px apart, and 5px between sections.
+    const float heading_button_height = ctx.theme().metrics.control;
+    const float heading_height = heading_button_height + 2.0F;
     constexpr float section_space = 5.0F;
     m.inset = 8.0F;
     m.gap = 7.0F;
@@ -183,37 +184,47 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
     constexpr float scroll_step = 30.0F;
     gui::FormLayout form{content, m, scroll_.begin(ctx, content, scroll_step)};
 
-    // A section's heading strip: its colour down the left edge and its title,
-    // with `title_room` kept clear at the right for the heading's button.
+    // A section's heading: a rounded strip with a short bar of its colour
+    // at the left and its title, with `title_room` kept clear at the right
+    // for the heading's button.
+    const auto draw_heading = [&](const gui::Rect& heading,
+                                  std::string_view title, gui::UiColor stripe,
+                                  float title_room) {
+        ctx.rounded(heading, ctx.theme().header, ctx.theme().radius_small);
+        ctx.rounded(gui::Rect{heading.x + 3.0F, heading.y + 5.0F, 3.0F,
+                              std::max(heading.height - 10.0F, 0.0F)},
+                    stripe, 1.5F);
+        ctx.label(gui::inset(heading,
+                             gui::Padding{12.0F, 0.0F, title_room, 0.0F}),
+                  title, ctx.theme().text);
+    };
     const auto section_heading = [&](std::string_view title,
                                      gui::UiColor stripe,
                                      float title_room = 61.0F) {
         const gui::Rect heading = form.next(heading_height, m.row_gap);
-        ctx.panel(heading, ctx.theme().header);
-        gui::Rect rest = heading;
-        ctx.panel(gui::cut_left(rest, 3.0F), stripe);
-        ctx.label(gui::inset(rest, gui::Padding{6.0F, 0.0F, title_room, 0.0F}),
-                  title, ctx.theme().text);
+        draw_heading(heading, title, stripe, title_room);
         return heading;
     };
-    // A button at the heading's right end: RESET, or ENABLE for an unused
-    // curve. Returns true on the frame it is clicked.
+    // What a heading's button does: put the section back to its defaults,
+    // or switch on an unused curve.
+    enum class HeadingAction : std::uint8_t { Reset, Enable };
+    // That button at the heading's right end. Returns true on the frame it
+    // is clicked.
     const auto heading_button = [&](const gui::Rect& heading, gui::UiId id,
-                                    std::string_view label,
-                                    gui::UiColor hover, float width = 58.0F) {
-        static_cast<void>(hover);
+                                    HeadingAction action,
+                                    float width = 58.0F) {
         gui::Rect strip = heading;
-        const gui::Rect button =
-            gui::inset(gui::cut_right(strip, width + 14.0F),
-                       gui::Padding{0.0F, 2.0F, 0.0F, 2.0F});
-        const bool resets = label == "RESET";
+        const gui::Rect button = gui::centered(
+            gui::cut_right(strip, width + 14.0F), width + 14.0F,
+            heading_button_height);
+        const bool resets = action == HeadingAction::Reset;
         return pill_button(ctx, id, button,
                            resets ? std::optional{gui::Icon::Reset}
                                   : std::nullopt,
                            resets ? std::string_view{"Reset"}
                                   : std::string_view{"Enable"},
                            resets ? "Reset this section to its defaults"
-                                  : std::string_view{});
+                                  : std::string_view{"Add this curve"});
     };
     // A row's value is a member of one of the effects above; its default is
     // the same member of that effect as it is first added, found by where
@@ -295,13 +306,13 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
             &levels->levels.blue,
         }};
         constexpr std::array<std::string_view, 4U> names{{
-            "LEVELS / MASTER", "LEVELS / RED", "LEVELS / GREEN",
-            "LEVELS / BLUE"}};
+            "Levels / master", "Levels / red", "Levels / green",
+            "Levels / blue"}};
         const std::array<gui::UiColor, 4U> colors{{
             ctx.theme().accent,
-            gui::UiColor{0.95F, 0.28F, 0.28F, 1.0F},
-            gui::UiColor{0.24F, 0.82F, 0.42F, 1.0F},
-            gui::UiColor{0.30F, 0.52F, 1.0F, 1.0F},
+            ctx.theme().channel_red,
+            ctx.theme().channel_green,
+            ctx.theme().channel_blue,
         }};
         for (std::size_t channel_index = 0U;
              channel_index < channels.size(); ++channel_index) {
@@ -313,7 +324,7 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
                     heading,
                     gui::ui_id(id_, levels->source.value() ^
                                  static_cast<core::u64>(0x100U + channel_index)),
-                    "RESET", colors[channel_index])) {
+                    HeadingAction::Reset)) {
                 const auto emit_reset = [&](std::string_view property,
                                             double value, double current) {
                     if (current != value) {
@@ -424,9 +435,9 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
                           channel.output_white, output_rail, 0.0F, 1.0F);
             // Each rail's name just under it.
             ctx.label({input_rail.x, input_rail.bottom(), 52.0F, 12.0F},
-                      "INPUT", muted);
+                      "Input", muted);
             ctx.label({output_rail.x, output_rail.bottom(), 58.0F, 12.0F},
-                      "OUTPUT", muted);
+                      "Output", muted);
 
             const core::u64 channel_salt =
                 static_cast<core::u64>(channel_index) * 16U;
@@ -439,21 +450,21 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
                            levels->source, property, value, speed, 3,
                            minimum, maximum);
             };
-            field("Input Black", properties.input_black, channel.input_black,
+            field("Input black", properties.input_black, channel.input_black,
                   0.005, 0.0F,
                   std::max(channel.input_white - 0.0001F, 0.0F),
                   channel_salt + 1U);
-            field("Input White", properties.input_white, channel.input_white,
+            field("Input white", properties.input_white, channel.input_white,
                   0.005,
                   std::min(channel.input_black + 0.0001F, 1.0F), 1.0F,
                   channel_salt + 2U);
             field("Gamma", properties.gamma, channel.gamma, 0.01,
                   scene::min_levels_gamma, scene::max_levels_gamma,
                   channel_salt + 3U);
-            field("Output Black", properties.output_black,
+            field("Output black", properties.output_black,
                   channel.output_black, 0.005, 0.0F, 1.0F,
                   channel_salt + 4U);
-            field("Output White", properties.output_white,
+            field("Output white", properties.output_white,
                   channel.output_white, 0.005, 0.0F, 1.0F,
                   channel_salt + 5U);
             form.space(section_space);
@@ -471,17 +482,17 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
         };
         const auto& parameters = lift_gamma_gain->lift_gamma_gain;
         const std::array<VectorSection, 3U> sections{{
-            {"LIFT", parameters.lift, scene::Vec3{},
+            {"lift", parameters.lift, scene::Vec3{},
              {scene::schema::lift_r, scene::schema::lift_g,
               scene::schema::lift_b},
              scene::min_lift_gamma_gain_lift,
              scene::max_lift_gamma_gain_lift},
-            {"GAMMA", parameters.gamma, scene::Vec3{1.0F, 1.0F, 1.0F},
+            {"gamma", parameters.gamma, scene::Vec3{1.0F, 1.0F, 1.0F},
              {scene::schema::gamma_r, scene::schema::gamma_g,
               scene::schema::gamma_b},
              scene::min_lift_gamma_gain_gamma,
              scene::max_lift_gamma_gain_gamma},
-            {"GAIN", parameters.gain, scene::Vec3{1.0F, 1.0F, 1.0F},
+            {"gain", parameters.gain, scene::Vec3{1.0F, 1.0F, 1.0F},
              {scene::schema::gain_r, scene::schema::gain_g,
               scene::schema::gain_b},
              scene::min_lift_gamma_gain_gain,
@@ -490,17 +501,17 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
         constexpr std::array<std::string_view, 3U> component_names{{
             "Red", "Green", "Blue"}};
         const std::array<gui::UiColor, 3U> component_colors{{
-            gui::UiColor{0.95F, 0.28F, 0.28F, 1.0F},
-            gui::UiColor{0.24F, 0.82F, 0.42F, 1.0F},
-            gui::UiColor{0.30F, 0.52F, 1.0F, 1.0F},
+            ctx.theme().channel_red,
+            ctx.theme().channel_green,
+            ctx.theme().channel_blue,
         }};
         for (std::size_t section_index = 0U;
              section_index < sections.size(); ++section_index) {
             const VectorSection& section = sections[section_index];
             const gui::Rect heading = section_heading(
-                std::string{"LIFT / GAMMA / GAIN  /  "} +
+                std::string{"Lift / gamma / gain  /  "} +
                     std::string{section.name},
-                gui::UiColor{0.94F, 0.62F, 0.24F, 1.0F});
+                ctx.theme().grade_lift_gamma_gain);
             const std::array<float, 3U> values{{
                 section.value.x, section.value.y, section.value.z}};
             const std::array<float, 3U> identities{{
@@ -509,7 +520,7 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
                     heading,
                     gui::ui_id(id_, lift_gamma_gain->source.value() ^
                                  static_cast<core::u64>(0x400U + section_index)),
-                    "RESET", ctx.theme().keyframe)) {
+                    HeadingAction::Reset)) {
                 for (std::size_t component = 0U; component < 3U; ++component) {
                     if (values[component] != identities[component]) {
                         frame.edits.push_back(ColorCorrectionEdit{
@@ -615,8 +626,8 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
             ctx.draw_list().add_rect(marker_x - 2.0F, marker_y - 2.0F,
                                      4.0F, 4.0F, ctx.theme().text);
 
-            ctx.panel(gui::centered(luma, 4.0F, luma.height),
-                      ctx.theme().track);
+            ctx.rounded(gui::centered(luma, 4.0F, luma.height),
+                        ctx.theme().track, 2.0F);
             const float luma_t = std::clamp(
                 (mean - section.minimum) /
                     std::max(section.maximum - section.minimum, 0.001F),
@@ -673,10 +684,10 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
     if (contrast_pivot != nullptr) {
         const auto& parameters = contrast_pivot->contrast_pivot;
         const gui::Rect heading = section_heading(
-            "CONTRAST / PIVOT", gui::UiColor{0.72F, 0.48F, 0.98F, 1.0F});
+            "Contrast / pivot", ctx.theme().grade_contrast);
         if (heading_button(heading,
                            gui::ui_id(id_, contrast_pivot->source.value() ^ 0x700U),
-                           "RESET", ctx.theme().keyframe)) {
+                           HeadingAction::Reset)) {
             if (parameters.contrast != 1.0F) {
                 frame.edits.push_back(ColorCorrectionEdit{
                     contrast_pivot->source,
@@ -708,10 +719,10 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
     if (white_balance != nullptr) {
         const auto& parameters = white_balance->white_balance;
         const gui::Rect heading = section_heading(
-            "WHITE BALANCE", gui::UiColor{0.98F, 0.70F, 0.42F, 1.0F});
+            "White balance", ctx.theme().grade_white_balance);
         if (heading_button(heading,
                            gui::ui_id(id_, white_balance->source.value() ^ 0xA00U),
-                           "RESET", ctx.theme().keyframe)) {
+                           HeadingAction::Reset)) {
             if (parameters.temperature_kelvin !=
                 scene::d65_white_balance_temperature_kelvin) {
                 frame.edits.push_back(ColorCorrectionEdit{
@@ -754,37 +765,35 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
         };
         const auto& parameters = curves->curves;
         const std::array<CurveSection, 4U> sections{{
-            {"MASTER", scene::schema::curve_master_prefix,
+            {"master", scene::schema::curve_master_prefix,
              &parameters.master, 0U, ctx.theme().accent},
-            {"RED", scene::schema::curve_red_prefix,
+            {"red", scene::schema::curve_red_prefix,
              parameters.red ? &*parameters.red : nullptr, 1U,
-             gui::UiColor{0.95F, 0.28F, 0.28F, 1.0F}},
-            {"GREEN", scene::schema::curve_green_prefix,
+             ctx.theme().channel_red},
+            {"green", scene::schema::curve_green_prefix,
              parameters.green ? &*parameters.green : nullptr, 2U,
-             gui::UiColor{0.24F, 0.82F, 0.42F, 1.0F}},
-            {"BLUE", scene::schema::curve_blue_prefix,
+             ctx.theme().channel_green},
+            {"blue", scene::schema::curve_blue_prefix,
              parameters.blue ? &*parameters.blue : nullptr, 3U,
-             gui::UiColor{0.30F, 0.52F, 1.0F, 1.0F}},
+             ctx.theme().channel_blue},
         }};
         for (std::size_t section_index = 0U;
              section_index < sections.size(); ++section_index) {
             const CurveSection& section = sections[section_index];
             if (section.channel == nullptr) {
-                // An unused curve is a heading with ENABLE, set apart by
+                // An unused curve is a heading with Enable, set apart by
                 // its own space rather than a section's.
                 const gui::Rect heading = form.next(heading_height, 8.0F);
-                ctx.panel(heading, ctx.theme().header);
-                gui::Rect rest = heading;
-                ctx.panel(gui::cut_left(rest, 3.0F), section.color);
-                ctx.label(gui::inset(rest, gui::Padding{6.0F, 0.0F, 103.0F, 0.0F}),
-                          std::string{"CURVES  /  "} + std::string{section.name},
-                          ctx.theme().text);
+                draw_heading(heading,
+                             std::string{"Curves  /  "} +
+                                 std::string{section.name},
+                             section.color, 103.0F);
                 if (heading_button(
                         heading,
                         gui::ui_id(id_, curves->source.value() ^
                                      static_cast<core::u64>(0xC00U +
                                          section_index)),
-                        "ENABLE", section.color, 54.0F)) {
+                        HeadingAction::Enable, 54.0F)) {
                     for (std::size_t point = 0U; point < 2U; ++point) {
                         const double value = static_cast<double>(point);
                         frame.edits.push_back(ColorCorrectionEdit{
@@ -804,14 +813,14 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
 
             const auto& points = section.channel->points;
             const gui::Rect heading = section_heading(
-                std::string{"CURVES  /  "} + std::string{section.name},
+                std::string{"Curves  /  "} + std::string{section.name},
                 section.color, 103.0F);
             const bool can_add = points.size() < scene::max_curve_control_points;
             if (heading_button(
                     heading,
                     gui::ui_id(id_, curves->source.value() ^
                                  static_cast<core::u64>(0xC10U + section_index)),
-                    "RESET", section.color)) {
+                    HeadingAction::Reset)) {
                 for (std::size_t point = 0U; point < points.size(); ++point) {
                     if (points[point].y != points[point].x) {
                         frame.edits.push_back(ColorCorrectionEdit{
@@ -825,7 +834,7 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
 
             constexpr float plot_height = 112.0F;
             const gui::Rect plot = form.next(plot_height, m.row_gap);
-            ctx.panel(plot, ctx.theme().track);
+            ctx.rounded(plot, ctx.theme().track, ctx.theme().radius_small);
             const gui::Interaction plot_it = ctx.grab(
                 gui::ui_id(id_, curves->source.value() ^
                              static_cast<core::u64>(0xC20U + section_index)),
@@ -1027,41 +1036,41 @@ ColorCorrectionFrame ColorCorrectionPanel::draw(
         };
         const auto& parameters = color_matrix->color_matrix;
         const std::array<MatrixSection, 3U> sections{{
-            {"RED OUTPUT",
+            {"red output",
              {parameters.matrix[0U], parameters.matrix[1U],
               parameters.matrix[2U], parameters.offset.x},
              {1.0F, 0.0F, 0.0F, 0.0F},
              {scene::schema::m00, scene::schema::m01, scene::schema::m02,
               scene::schema::offset_r},
-             gui::UiColor{0.95F, 0.28F, 0.28F, 1.0F}},
-            {"GREEN OUTPUT",
+             ctx.theme().channel_red},
+            {"green output",
              {parameters.matrix[3U], parameters.matrix[4U],
               parameters.matrix[5U], parameters.offset.y},
              {0.0F, 1.0F, 0.0F, 0.0F},
              {scene::schema::m10, scene::schema::m11, scene::schema::m12,
               scene::schema::offset_g},
-             gui::UiColor{0.24F, 0.82F, 0.42F, 1.0F}},
-            {"BLUE OUTPUT",
+             ctx.theme().channel_green},
+            {"blue output",
              {parameters.matrix[6U], parameters.matrix[7U],
               parameters.matrix[8U], parameters.offset.z},
              {0.0F, 0.0F, 1.0F, 0.0F},
              {scene::schema::m20, scene::schema::m21, scene::schema::m22,
               scene::schema::offset_b},
-             gui::UiColor{0.30F, 0.52F, 1.0F, 1.0F}},
+             ctx.theme().channel_blue},
         }};
         constexpr std::array<std::string_view, 4U> field_names{{
-            "From Red", "From Green", "From Blue", "Offset"}};
+            "From red", "From green", "From blue", "Offset"}};
         for (std::size_t section_index = 0U;
              section_index < sections.size(); ++section_index) {
             const MatrixSection& section = sections[section_index];
             const gui::Rect heading = section_heading(
-                std::string{"CHANNEL MIXER  /  "} + std::string{section.name},
+                std::string{"Channel mixer  /  "} + std::string{section.name},
                 section.color);
             if (heading_button(
                     heading,
                     gui::ui_id(id_, color_matrix->source.value() ^
                                  static_cast<core::u64>(0x800U + section_index)),
-                    "RESET", section.color)) {
+                    HeadingAction::Reset)) {
                 for (std::size_t index = 0U; index < 4U; ++index) {
                     if (section.values[index] != section.identities[index]) {
                         frame.edits.push_back(ColorCorrectionEdit{

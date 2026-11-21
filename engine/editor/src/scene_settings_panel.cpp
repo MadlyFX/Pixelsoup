@@ -164,13 +164,15 @@ SceneSettingsFrame SceneSettingsPanel::draw(
     form.space(section_space);
     gui::Rect r = form.control();
     const auto interaction = ctx.grab(id(label), r);
-    ctx.panel(r, ctx.theme().header);
-    static_cast<void>(gui::cut_left(r, 7.0F));
-    ctx.label(gui::cut_left(r, 16.0F), sections_[index] ? "v" : ">");
-    std::string title{label};
-    for (std::size_t i = 1U; i < title.size(); ++i)
-      if (title[i] >= 'A' && title[i] <= 'Z') title[i] += 'a' - 'A';
-    ctx.label(gui::inset(r, gui::Padding{0.0F, 0.0F, 4.0F, 0.0F}), title);
+    ctx.cursor_for(interaction, gui::Cursor::Hand);
+    ctx.rounded(r, interaction.hovered ? ctx.theme().widget_hover
+                                       : ctx.theme().header,
+                ctx.theme().radius);
+    draw_twirl(ctx, r.x + 13.0F, r.y + r.height * 0.5F, sections_[index],
+               interaction.hovered ? ctx.theme().accent
+                                   : ctx.theme().text_muted);
+    static_cast<void>(gui::cut_left(r, 23.0F));
+    ctx.label(gui::inset(r, gui::Padding{0.0F, 0.0F, 4.0F, 0.0F}), label);
     if (interaction.clicked)
       sections_[index] = !sections_[index];
     return sections_[index];
@@ -381,9 +383,9 @@ SceneSettingsFrame SceneSettingsPanel::draw(
       result.keys.push_back({property, value, keyed_here});
   };
   if (target == SceneSettingsTarget::Renderer) {
-    if (section(0, "RENDERING")) {
+    if (section(0, "Rendering")) {
       if (state.program_renderer_differs)
-        ctx.label(form.control(), "Program keeps its published settings until PUBLISH",
+        ctx.label(form.control(), "Program keeps its published settings until Publish",
                   ctx.theme().text_muted);
       choice("Backend", renderer.backend, {"Basic", "Advanced"});
       if (renderer.backend == scene::RendererBackend::Advanced) {
@@ -407,7 +409,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
              0);
     }
     if (renderer.backend == scene::RendererBackend::Advanced) {
-      if (section(1, "IMAGE")) {
+      if (section(1, "Image")) {
         std::size_t aa = renderer.taau                   ? 2U
                          : renderer.spatial_antialiasing ? 1U
                                                          : 0U;
@@ -435,7 +437,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
         number("Photometric scale", renderer.photometric_scale, 0, 1, 0.0001,
                "", 6);
       }
-      if (section(2, "OUTPUT COLOR")) {
+      if (section(2, "Output color")) {
         choice("Display transform", renderer.color.display_transform,
                {"sRGB", "ACES Approximate", "ACES 1.3"});
         file("Show LUT", renderer.color.show_lut_source, FilePickerKind::ShowLut);
@@ -449,7 +451,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
           ctx.tooltip(status, color_status_tip(state.color_status));
         }
       }
-      if (section(3, "SHADOWS")) {
+      if (section(3, "Shadows")) {
         number("Cascades", renderer.shadow_cascades, 0, 4, 1, "", 0);
         number("Cascade blend", renderer.shadow_blend_band, 0, 0.25);
         number("Filter radius", renderer.shadow_filter_radius, 0, 4, 0.1, "px");
@@ -460,7 +462,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
                  0.001, "m");
       }
     }
-    if (section(4, "GEOMETRY & TEXTURES")) {
+    if (section(4, "Geometry & textures")) {
       check("Frustum culling", renderer.frustum_culling);
       check("Instancing", renderer.geometry_instancing);
       check("Model LOD", renderer.model_lod);
@@ -480,7 +482,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
       number("Texture LOD bias", renderer.texture_lod_bias, -4, 4);
       number("Slice apron", renderer.slice_apron_limit, 0, 4096, 1, "px", 0);
     }
-    if (section(5, "EFFECT DEFAULTS")) {
+    if (section(5, "Effect defaults")) {
       number("Gaussian taps", values.settings.blur_taps, 3, 63, 2, "", 0);
       number("Gaussian sigma", values.settings.blur_sigma_ratio, 0.01, 1);
       number("Gaussian passes", values.settings.blur_passes, 1, 8, 1, "", 0);
@@ -522,7 +524,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
       }
     }
   } else {
-    if (section(6, "SKY & LIGHTING")) {
+    if (section(6, "Sky & lighting")) {
       check("Physical sky", environment.physical_sky.enabled);
       if (environment.physical_sky.enabled) {
         environment_number("Solar time", scene::PropertyChannel::SkyTimeOfDay,
@@ -559,7 +561,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
         }
       }
     }
-    if (section(7, "ATMOSPHERE")) {
+    if (section(7, "Atmosphere")) {
       environment_number("Fog density", scene::PropertyChannel::FogDensity, 0,
                          scene::max_fog_density, 0.001);
       environment_number("Height", scene::PropertyChannel::FogHeight,
@@ -575,7 +577,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
       number("Fog green", environment.fog_color.y, 0, 1);
       number("Fog blue", environment.fog_color.z, 0, 1);
     }
-    if (section(8, "BAKED LIGHTING")) {
+    if (section(8, "Baked lighting")) {
       check("Baked lighting", environment.baked.enabled);
       number("Bake intensity", environment.baked.strength, 0, 16);
       number("Samples", environment.baked.samples, 64, 4096, 64, "", 0);
@@ -591,7 +593,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
       number("Maximum Z", environment.baked.maximum.z, -10000, 10000);
       file("Bake folder", bake_destination_, FilePickerKind::BakeFolder);
       if (!state.bake_status.empty())
-        paragraph(state.bake_status, state.bake_status.starts_with("STALE")
+        paragraph(state.bake_status, state.bake_stale
                                          ? ctx.theme().warning
                                          : ctx.theme().text_muted);
       if (state.bake_running) {
@@ -609,7 +611,7 @@ SceneSettingsFrame SceneSettingsPanel::draw(
         }
       }
     }
-    if (section(9, "REFLECTIONS")) {
+    if (section(9, "Reflections")) {
       auto &planar = environment.planar;
       check("Planar reflection", planar.enabled);
       if (planar.enabled) {

@@ -67,12 +67,14 @@ std::string element_display_name(const ElementInfo &element) {
                      static_cast<std::size_t>(std::max(length, 0))};
 }
 
-gui::UiColor element_kind_color(ElementKind kind) noexcept {
-  return kind_color(kind);
+gui::UiColor element_kind_color(const gui::Theme &theme,
+                                ElementKind kind) noexcept {
+  return kind_color(theme, kind);
 }
 
-gui::UiColor element_kind_color(const ElementInfo &element) noexcept {
-  return element_kind_color(element.kind);
+gui::UiColor element_kind_color(const gui::Theme &theme,
+                                const ElementInfo &element) noexcept {
+  return element_kind_color(theme, element.kind);
 }
 
 void draw_element_icon(gui::UiContext &ctx, const ElementInfo &element,
@@ -324,7 +326,7 @@ gui::Rect draw_pill(gui::UiContext &ctx, float x, float centre_y,
     ctx.rounded(bounds, color, height * 0.5F);
     ctx.label(gui::Rect{bounds.x + 8.0F, bounds.y, bounds.width - 8.0F,
                         bounds.height},
-              text, gui::UiColor{0.04F, 0.05F, 0.06F, 1.0F});
+              text, ctx.theme().lamp_ink);
   } else {
     // Unlit: a tinted capsule carrying its colour in the text.
     ctx.rounded(bounds, with_alpha(color, 0.16F), height * 0.5F);

@@ -230,8 +230,8 @@ void draw_light_icon(gui::UiDrawList& list, const gui::Rect& image,
 // view, the upright grid with Y (green). Each line is drawn in
 // pieces so the part in front of the camera still shows when the camera
 // stands on the grid. Returns the spacing, for the readout.
-float draw_grid(gui::UiDrawList& list, const gui::Rect& image,
-                const scene::Scene& view) {
+float draw_grid(gui::UiDrawList& list, const gui::Theme& theme,
+                const gui::Rect& image, const scene::Scene& view) {
     // An orthographic view's reach is the height it shows; the eye stands
     // well back from what it looks at.
     const float reach =
@@ -267,12 +267,10 @@ float draw_grid(gui::UiDrawList& list, const gui::Rect& image,
     const float centre_v =
         std::round(component(view.camera.target, along) / major) * major;
     const float extent = static_cast<float>(half_grid) * step;
-    const gui::UiColor minor_color{0.22F, 0.28F, 0.36F, 0.18F};
-    const gui::UiColor major_color{0.30F, 0.38F, 0.48F, 0.34F};
+    const gui::UiColor minor_color = theme.grid_minor;
+    const gui::UiColor major_color = theme.grid_major;
     const std::array<gui::UiColor, 3U> axis_color{
-        gui::UiColor{0.72F, 0.18F, 0.18F, 0.45F},
-        gui::UiColor{0.22F, 0.62F, 0.24F, 0.50F},
-        gui::UiColor{0.16F, 0.34F, 0.82F, 0.50F}};
+        theme.grid_axis_x, theme.grid_axis_y, theme.grid_axis_z};
     const auto pieced = [&](scene::Vec3 from, scene::Vec3 to, float thickness,
                             gui::UiColor color) {
         for (int piece = 0; piece < pieces; ++piece) {
@@ -301,8 +299,8 @@ float draw_grid(gui::UiDrawList& list, const gui::Rect& image,
     return step;
 }
 
-void draw_camera_overlay(gui::UiDrawList& list, const gui::Rect& image,
-                         const scene::Scene& view,
+void draw_camera_overlay(gui::UiDrawList& list, const gui::Theme& theme,
+                         const gui::Rect& image, const scene::Scene& view,
                          const scene::Camera& camera, bool selected) {
     const scene::Vec3 forward = scene::normalize(camera.target - camera.eye);
     const scene::Vec3 right = scene::normalize(scene::cross(forward, camera.up),
@@ -325,7 +323,7 @@ void draw_camera_overlay(gui::UiDrawList& list, const gui::Rect& image,
         centre - right * half_width + up * half_height};
     const gui::UiColor frustum = selected
                                      ? outline_primary
-                                     : gui::UiColor{0.55F, 0.62F, 0.76F, 0.72F};
+                                     : theme.camera_frustum;
     const float width = selected ? 1.8F : 1.2F;
     for (std::size_t index = 0U; index < corners.size(); ++index) {
         projected_line(list, image, view, camera.eye, corners[index], width,
@@ -479,7 +477,7 @@ void light_guide_caption(gui::UiContext& ctx, const gui::Rect& image,
     gui::Rect foot = gui::inset(image, 8.0F);
     gui::Rect caption = gui::cut_bottom(foot, 42.0F);
     caption.width = std::min(caption.width, 395.0F);
-    ctx.panel(caption, gui::UiColor{0.015F, 0.025F, 0.04F, 0.88F});
+    ctx.panel(caption, ctx.theme().overlay);
     // Two lines, a pixel apart.
     gui::Rect lines = gui::inset(caption, gui::Padding{7.0F, 2.0F, 7.0F, 0.0F});
     ctx.label(gui::cut_top(lines, 18.0F), shape, outline_primary);
@@ -507,18 +505,18 @@ void draw_light_overlays(gui::UiContext& ctx, gui::UiDrawList& list, const gui::
             std::array<char, 128U> shape{}, extent{};
             switch (light.kind) {
             case scene::LocalLightKind::Point:
-                std::snprintf(shape.data(), shape.size(), "POINT | omnidirectional source");
+                std::snprintf(shape.data(), shape.size(), "Point | omnidirectional source");
                 break;
             case scene::LocalLightKind::Spot:
-                std::snprintf(shape.data(), shape.size(), "SPOT | inner %.3g / outer %.3g deg (half-angles)",
+                std::snprintf(shape.data(), shape.size(), "Spot | inner %.3g / outer %.3g deg (half-angles)",
                               light.inner_cone * 360.0F, light.outer_cone * 360.0F);
                 break;
             case scene::LocalLightKind::Rectangle:
-                std::snprintf(shape.data(), shape.size(), "RECT | %.3g x %.3g m | %s sided",
+                std::snprintf(shape.data(), shape.size(), "Rect | %.3g x %.3g m | %s sided",
                               light.width, light.height, light.two_sided ? "two" : "one");
                 break;
             case scene::LocalLightKind::Sphere:
-                std::snprintf(shape.data(), shape.size(), "SPHERE | source radius %.3g m", light.radius);
+                std::snprintf(shape.data(), shape.size(), "Sphere | source radius %.3g m", light.radius);
                 break;
             }
             std::snprintf(extent.data(), extent.size(), "Dashed: range cutoff %.3g m", light.range);
@@ -1056,7 +1054,7 @@ void draw_measurements(gui::UiContext& ctx, gui::UiDrawList& list,
     if (!hint_shown) {
         return;
     }
-    const std::string_view hint = "MEASURE";
+    const std::string_view hint = "Measure";
     gui::Rect corner = gui::inset(image, 6.0F);
     corner = gui::cut_top(corner, 22.0F);
     const gui::Rect box = gui::cut_left(corner, ctx.font_width(hint) + 14.0F);

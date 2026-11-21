@@ -62,15 +62,17 @@ void CompositorPanel::draw_backdrop(Frame &f) {
     gui::Rect top = gui::inset(canvas, 8.0F);
     gui::Rect guide = gui::cut_top(top, 28.0F);
     guide.width = std::min(guide.width, 660.0F);
-    ctx.panel(guide, with_alpha(scale(ctx.theme().header, 0.92F), 0.94F));
-    ctx.outline(guide,
-                diagnostic ? with_alpha(ctx.theme().warning, 0.72F)
-                      : with_alpha(ctx.theme().accent, 0.42F));
+    ctx.rounded(guide, with_alpha(scale(ctx.theme().header, 0.92F), 0.94F),
+                ctx.theme().radius);
+    ctx.rounded_outline(guide,
+                        diagnostic ? with_alpha(ctx.theme().warning, 0.72F)
+                                   : with_alpha(ctx.theme().accent, 0.42F),
+                        ctx.theme().radius);
     std::string title;
     if (diagnostic) {
       title = first_problem->severity == compositor::DiagnosticSeverity::Error
-                  ? "GRAPH ERROR: "
-                  : "GRAPH WARNING: ";
+                  ? "Graph error: "
+                  : "Graph warning: ";
     } else {
     }
     title += diagnostic ? compositor_diagnostic_message(*first_problem)
@@ -99,13 +101,20 @@ void CompositorPanel::draw_backdrop(Frame &f) {
                                           CompositorSelectionKind::Comment,
                                           comment.node};
     const gui::UiColor color = comment_color(drawn.color);
-    ctx.panel(box, with_alpha(color, 0.07F));
+    // A card at the graph's zoom, like a node: the theme's large radius
+    // scaled with the view, never below a few pixels.
+    const float box_radius =
+        std::max(3.0F, ctx.theme().radius_large * view_.zoom);
+    ctx.rounded(box, with_alpha(color, 0.07F), box_radius);
     gui::Rect below_title = box;
     const gui::Rect title = gui::cut_top(below_title, comment_header);
-    ctx.panel(title, with_alpha(blend_color(ctx.theme().header, color, 0.35F),
-                                0.92F));
-    ctx.outline(box, chosen ? ctx.theme().accent : with_alpha(color, 0.55F),
-                chosen ? 2.0F : 1.0F);
+    ctx.rounded(title,
+                with_alpha(blend_color(ctx.theme().header, color, 0.35F),
+                           0.92F),
+                box_radius, gui::UiDrawList::corner_top);
+    ctx.rounded_outline(box,
+                        chosen ? ctx.theme().accent : with_alpha(color, 0.55F),
+                        box_radius, chosen ? 2.0F : 1.0F);
     static_cast<void>(compositor_label(
         ctx,
         gui::Rect{title.x + 8.0F * view_.zoom, title.y,
@@ -364,8 +373,10 @@ void CompositorPanel::draw_overlays(Frame &f) {
       const float height = ctx.line_height() + 8.0F;
       const gui::Rect badge{ctx.pointer_x() + 14.0F, ctx.pointer_y() + 10.0F,
                             width, height};
-      ctx.panel(badge, with_alpha(ctx.theme().background, 0.94F));
-      ctx.outline(badge, ctx.theme().warning);
+      ctx.rounded(badge, with_alpha(ctx.theme().background, 0.94F),
+                  ctx.theme().radius_small);
+      ctx.rounded_outline(badge, ctx.theme().warning,
+                          ctx.theme().radius_small);
       ctx.label(gui::Rect{badge.x + 8.0F, badge.y, badge.width - 8.0F,
                           badge.height},
                 reason, ctx.theme().warning);
@@ -409,8 +420,9 @@ void CompositorPanel::draw_overlays(Frame &f) {
     const gui::Rect badge{canvas.x + 10.0F,
                           canvas.bottom() - height - 10.0F, width,
                           height};
-    ctx.panel(badge, with_alpha(ctx.theme().background, 0.94F));
-    ctx.outline(badge, ctx.theme().border);
+    ctx.rounded(badge, with_alpha(ctx.theme().background, 0.94F),
+                ctx.theme().radius_small);
+    ctx.rounded_outline(badge, ctx.theme().border, ctx.theme().radius_small);
     ctx.label(gui::Rect{badge.x + 10.0F, badge.y, badge.width - 10.0F,
                         badge.height},
               notice_, ctx.theme().text);

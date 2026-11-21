@@ -279,7 +279,7 @@ void TimelinePanel::resolve_clip_gesture(Pass &p) {
           } else {
             clip_.delta = 0;
             clip_.status_error = true;
-            clip_.status = "SLIP UNAVAILABLE  /  ";
+            clip_.status = "Slip unavailable  /  ";
             switch (planned.error()) {
             case scene::TimelineEditError::InvalidRate:
               clip_.status += "Invalid source or show frame rate";
@@ -315,7 +315,7 @@ void TimelinePanel::resolve_clip_gesture(Pass &p) {
       if (clip_.status.empty() &&
           (clip_.drag == ClipDrag::Move || clip_.drag == ClipDrag::TrimIn ||
            clip_.drag == ClipDrag::TrimOut)) {
-        clip_.status = clip_.drag == ClipDrag::Move ? "MOVE" : "TRIM";
+        clip_.status = clip_.drag == ClipDrag::Move ? "Move" : "Trim";
         clip_.status += "  /  Start " + std::to_string(proposed.start) +
                         "  /  End " +
                         std::to_string(proposed.start + proposed.duration) +

@@ -413,19 +413,19 @@ enum class MenuCommand : core::u8 {
 library_thumbnail_status(LibraryThumbnailState state) noexcept {
   switch (state) {
   case LibraryThumbnailState::Placeholder:
-    return "THUMBNAIL";
+    return "Thumbnail";
   case LibraryThumbnailState::Queued:
-    return "THUMBNAIL QUEUED";
+    return "Thumbnail queued";
   case LibraryThumbnailState::Generating:
-    return "THUMBNAIL GENERATING";
+    return "Thumbnail generating";
   case LibraryThumbnailState::Ready:
     return "";
   case LibraryThumbnailState::Stale:
-    return "THUMBNAIL STALE";
+    return "Thumbnail stale";
   case LibraryThumbnailState::Failed:
-    return "THUMBNAIL FAILED";
+    return "Thumbnail failed";
   }
-  return "THUMBNAIL";
+  return "Thumbnail";
 }
 
 [[nodiscard]] gui::UiColor
@@ -452,41 +452,41 @@ library_thumbnail_color(const gui::UiContext &ctx,
 library_proxy_reason_detail(assets::ProxyPlaybackReason reason) noexcept {
   switch (reason) {
   case assets::ProxyPlaybackReason::None:
-    return "READY";
+    return "ready";
   case assets::ProxyPlaybackReason::SourcePolicy:
-    return "SOURCE POLICY";
+    return "source policy";
   case assets::ProxyPlaybackReason::SourceUnavailable:
-    return "SOURCE UNAVAILABLE";
+    return "source unavailable";
   case assets::ProxyPlaybackReason::InvalidConfiguration:
-    return "INVALID CONFIGURATION";
+    return "invalid configuration";
   case assets::ProxyPlaybackReason::ProxyNotConfigured:
-    return "NOT CONFIGURED";
+    return "not configured";
   case assets::ProxyPlaybackReason::SourceFingerprintUnavailable:
-    return "FINGERPRINT UNAVAILABLE";
+    return "fingerprint unavailable";
   case assets::ProxyPlaybackReason::CacheObservationMissing:
-    return "CACHE UNAVAILABLE";
+    return "cache unavailable";
   case assets::ProxyPlaybackReason::CacheKeyMismatch:
-    return "CACHE KEY MISMATCH";
+    return "cache key mismatch";
   case assets::ProxyPlaybackReason::CacheMissing:
-    return "MISSING";
+    return "missing";
   case assets::ProxyPlaybackReason::CacheQueued:
-    return "QUEUED";
+    return "queued";
   case assets::ProxyPlaybackReason::CacheGenerating:
-    return "GENERATING";
+    return "generating";
   case assets::ProxyPlaybackReason::CacheStale:
-    return "STALE";
+    return "stale";
   case assets::ProxyPlaybackReason::CacheFailed:
-    return "FAILED";
+    return "failed";
   case assets::ProxyPlaybackReason::CacheCancelled:
-    return "CANCELLED";
+    return "cancelled";
   case assets::ProxyPlaybackReason::FrameMapMissing:
-    return "FRAME MAP MISSING";
+    return "frame map missing";
   case assets::ProxyPlaybackReason::FrameMapKeyMismatch:
-    return "FRAME MAP KEY MISMATCH";
+    return "frame map key mismatch";
   case assets::ProxyPlaybackReason::FrameMapInvalid:
-    return "FRAME MAP INVALID";
+    return "frame map invalid";
   }
-  return "UNKNOWN";
+  return "unknown";
 }
 
 [[nodiscard]] std::string_view
@@ -495,27 +495,27 @@ library_proxy_issue_detail(LibraryProxyRuntimeIssue issue) noexcept {
   case LibraryProxyRuntimeIssue::None:
     return {};
   case LibraryProxyRuntimeIssue::MissingAssetIdentity:
-    return "ASSET ID MISSING";
+    return "asset ID missing";
   case LibraryProxyRuntimeIssue::AssetNotFound:
-    return "ASSET NOT FOUND";
+    return "asset not found";
   case LibraryProxyRuntimeIssue::AssetKindMismatch:
-    return "ASSET KIND MISMATCH";
+    return "asset kind mismatch";
   case LibraryProxyRuntimeIssue::PlacementSourceMismatch:
-    return "PLACEMENT SOURCE MISMATCH";
+    return "placement source mismatch";
   case LibraryProxyRuntimeIssue::AvailabilityMissing:
-    return "SOURCE STATUS UNAVAILABLE";
+    return "source status unavailable";
   case LibraryProxyRuntimeIssue::CacheInspectionFailed:
-    return "CACHE INSPECTION FAILED";
+    return "cache inspection failed";
   case LibraryProxyRuntimeIssue::ArtifactLoadFailed:
-    return "ARTIFACT LOAD FAILED";
+    return "artifact load failed";
   case LibraryProxyRuntimeIssue::ArtifactMetadataMismatch:
-    return "SOURCE METADATA MISMATCH";
+    return "source metadata mismatch";
   case LibraryProxyRuntimeIssue::FrameMappingFailed:
-    return "FRAME MAPPING FAILED";
+    return "frame mapping failed";
   case LibraryProxyRuntimeIssue::MaterializationFailed:
-    return "MATERIALIZATION FAILED";
+    return "materialization failed";
   }
-  return "UNKNOWN";
+  return "unknown";
 }
 
 [[nodiscard]] gui::UiColor
@@ -540,11 +540,11 @@ library_proxy_runtime_color(const gui::UiContext &ctx,
 library_proxy_label(assets::ProxyPlaybackPolicy policy) noexcept {
   switch (policy) {
   case assets::ProxyPlaybackPolicy::Source:
-    return "SRC";
+    return "Src";
   case assets::ProxyPlaybackPolicy::PreferProxy:
-    return "AUTO";
+    return "Auto";
   case assets::ProxyPlaybackPolicy::RequireProxy:
-    return "REQ";
+    return "Req";
   }
   return "?";
 }
@@ -892,38 +892,38 @@ std::string library_proxy_runtime_status(
     const LibraryProxyTranscodeProgress &progress =
         *observation.transcode_progress;
     if (progress.queued) {
-      return "PROXY QUEUED";
+      return "Proxy queued";
     }
     if (progress.total_frames == 0U) {
-      return "TRANSCODING PROXY";
+      return "Transcoding proxy";
     }
     const core::u64 percent = std::min<core::u64>(
         100U,
         (std::min(progress.completed_frames, progress.total_frames) * 100U +
          progress.total_frames / 2U) /
             progress.total_frames);
-    return "TRANSCODING PROXY " + std::to_string(percent) + "%";
+    return "Transcoding proxy " + std::to_string(percent) + "%";
   }
   switch (observation.state) {
   case LibraryProxyRuntimeState::Source:
-    return "SOURCE";
+    return "Source";
   case LibraryProxyRuntimeState::ProxyReady:
-    return "PROXY READY";
+    return "Proxy ready";
   case LibraryProxyRuntimeState::PreferFallback:
-    return "SOURCE (PROXY " +
+    return "Source (proxy " +
            std::string{library_proxy_reason_detail(observation.reason)} + ")";
   case LibraryProxyRuntimeState::RequiredUnready:
-    return "REQUIRED - UNREADY (" +
+    return "Required - unready (" +
            std::string{library_proxy_reason_detail(observation.reason)} + ")";
   case LibraryProxyRuntimeState::Failed: {
     const std::string_view issue =
         library_proxy_issue_detail(observation.issue);
     const std::string_view detail =
         issue.empty() ? library_proxy_reason_detail(observation.reason) : issue;
-    return "PROXY FAILED (" + std::string{detail} + ")";
+    return "Proxy failed (" + std::string{detail} + ")";
   }
   }
-  return "PROXY FAILED (UNKNOWN)";
+  return "Proxy failed (unknown)";
 }
 
 bool library_output_decodes_on_cpu(
@@ -1397,8 +1397,8 @@ LibraryFrame LibraryPanel::draw_impl(
     if (!changed_shown.empty()) {
       const std::string label =
           std::to_string(changed_shown.size()) +
-          (changed_shown.size() == 1U ? " CHANGED SOURCE - ACCEPT"
-                                      : " CHANGED SOURCES - ACCEPT ALL");
+          (changed_shown.size() == 1U ? " changed source - accept"
+                                      : " changed sources - accept all");
       gui::Rect chips = gui::inset(header, 6.0F, 3.0F);
       const gui::Rect chip =
           gui::cut_left(chips, ctx.font_width(label) + 16.0F);
@@ -1415,9 +1415,9 @@ LibraryFrame LibraryPanel::draw_impl(
         frame.accept_sources = changed_shown;
       }
     }
-    std::string count = std::to_string(registry.assets.size()) + " ASSETS";
+    std::string count = std::to_string(registry.assets.size()) + " assets";
     if (!registry.folders.empty()) {
-      count += " | " + std::to_string(registry.folders.size()) + " FOLDERS";
+      count += " | " + std::to_string(registry.folders.size()) + " folders";
     }
     gui::Rect trailing = gui::inset(header, 8.0F, 0.0F);
     ctx.label(gui::cut_right(trailing, ctx.font_width(count)), count,
@@ -1735,7 +1735,7 @@ LibraryFrame LibraryPanel::draw_impl(
       status += part;
     };
     if (is_changed(assets::asset_id(asset))) {
-      append("SOURCE CHANGED");
+      append("Source changed");
     }
     // Ahead of the rest: it says when this clip will play faster.
     if (runtime.proxy != nullptr && runtime.proxy->editor_proxy.has_value()) {
@@ -1750,7 +1750,7 @@ LibraryFrame LibraryPanel::draw_impl(
       append(library_proxy_runtime_status(*runtime.proxy));
     }
     if (runtime.output_decodes_on_cpu) {
-      append("OUTPUT CPU DECODE ONLY");
+      append("Output CPU decode only");
     }
     const auto *const media = std::get_if<assets::MediaAsset>(&asset);
     const auto *const model = std::get_if<assets::ModelAsset>(&asset);
@@ -1758,7 +1758,7 @@ LibraryFrame LibraryPanel::draw_impl(
          !media->dimensions.has_value()) ||
         (model != nullptr && !model->triangle_count.has_value() &&
          !model->bounds.has_value())) {
-      append("METADATA NOT PROBED");
+      append("Metadata not probed");
     }
     return status;
   };
@@ -2032,9 +2032,9 @@ LibraryFrame LibraryPanel::draw_impl(
     const bool in_folder = folder_ != doc::NodeId{} && !list;
     ctx.label(gui::Rect{content.x + 10.0F, content.y + 6.0F,
                         std::max(content.width - 20.0F, 0.0F), 24.0F},
-              searching   ? "NO LIBRARY RESULTS"
-              : in_folder ? "FOLDER IS EMPTY"
-                          : "NO ASSETS",
+              searching   ? "No library results"
+              : in_folder ? "Folder is empty"
+                          : "No assets",
               theme.text_muted);
     if (!searching) {
       ctx.tooltip(content, in_folder ? "Drag assets here"
@@ -2262,14 +2262,14 @@ LibraryFrame LibraryPanel::draw_impl(
             // finished segment glides rather than jumps.
             const gui::Rect track{cell.x, row.bottom() - 4.0F, cell.width,
                                   3.0F};
-            ctx.rounded(track, scale(theme.track, 0.78F), 1.5F);
+            ctx.rounded(track, scale(theme.track, 0.78F), track.height * 0.5F);
             const float filled =
                 ctx.ease(gui::ui_id(row_id, "editor-proxy"),
                          library_editor_proxy_fraction(*editor_proxy));
             if (filled > 0.0F) {
               ctx.rounded(gui::Rect{track.x, track.y, track.width * filled,
                                     track.height},
-                          theme.accent, 1.5F);
+                          theme.accent, track.height * 0.5F);
             }
           }
           if (runtime.proxy != nullptr &&
@@ -2602,8 +2602,9 @@ LibraryFrame LibraryPanel::draw_impl(
       }
       x += width;
       if (!last) {
-        ctx.label(gui::Rect{x, subheader.y, 10.0F, subheader.height}, ">",
-                  theme.text_muted);
+        // Between two folders of the path: the closed disclosure mark.
+        draw_twirl(ctx, x + 5.0F, subheader.y + subheader.height * 0.5F,
+                   false, theme.text_muted);
         x += 12.0F;
       }
     }

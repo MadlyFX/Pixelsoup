@@ -231,7 +231,7 @@ By default the node script runs the machine-local lifecycle agent, which owns
 the render process and starts it immediately. That is what lets Output Monitor
 START, RESTART, and STOP the node, and what reports its sync device, house
 reference, and display lock state. Finish the link in the editor: open
-Hardware Map, where the machine appears under **DETECTED ON NETWORK** along
+Hardware Map, where the machine appears under **Detected on network** along
 the bottom of the map, and drag it on (or click it). The new Render Server card
 already has the machine's name, address, and node index. By hand it is a Render
 Server with that node index, the render machine's address, and control port
@@ -272,7 +272,7 @@ The **Program**, **Take** and **Preview** cards in the middle of the show bar
 are the whole control surface. **Program** puts the editor back on the live
 scene; **Preview** returns to the scene being rehearsed; **Take** promotes
 Preview to Program. **Scenes**, at the top of the left-hand Scene panel, is
-where a scene is chosen: `ON AIR` marks the live one, `PREVIEW` the rehearsed
+where a scene is chosen: `On air` marks the live one, `Preview` the rehearsed
 one, and clicking any other row takes it into Preview. The **+** button
 creates an empty scene and the copy button duplicates the scene currently on
 the Stage, both straight into Preview. On a
@@ -463,11 +463,11 @@ turns and foreshortens with the layer, and the outline on Stage or Program
 Output is exactly where the render cuts. Feather and expansion are canvas
 pixels at the size the layer appears on the canvas. Only flat layers - quads,
 planes and media - have one surface for a mask to sit on. With a box, sphere,
-imported model, particle effect or group selected, Masks reads `NOTHING FLAT TO
-MASK` and its Rectangle, Ellipse and Pen buttons are off; the Stage stays an
+imported model, particle effect or group selected, Masks reads `Nothing flat to
+mask` and its Rectangle, Ellipse and Pen buttons are off; the Stage stays an
 ordinary Stage, and on Program Output the shape tools draw a new card instead.
 A mask already on such a layer - from an older project, or one whose quad was
-later changed to a box - still lists in Masks marked `TARGET CANNOT BE MASKED`.
+later changed to a box - still lists in Masks marked `Target cannot be masked`.
 It is not drawn, and the layer renders uncut until the mask is turned off or
 deleted. A mask already on a group is different: the render still refuses the
 frame until that mask is turned off or deleted.
@@ -765,7 +765,7 @@ Drag the In or Out handle on the ruler to move that end of the range; each
 handle answers anywhere down the ruler's height, not only on the range bar.
 A marker or cue on the strip below the ruler is grabbed by its tag, which also
 answers a short way left of its line.
-The exact IN and OUT number fields remain available for typed or dragged range
+The exact In and Out number fields remain available for typed or dragged range
 entry. The adjacent Set In and Set Out controls take the current playhead in
 one click and preserve Loop. The playhead can be parked outside In and Out -
 scrub, click or type past either end - so I or O can extend the range there;
@@ -818,7 +818,7 @@ On a media layer row the Timeline draws that placement as a bar.
 
 Each placed clip row carries its decode resolution inside its padlock as an
 icon: a filled square for **Full**, or a quarter-filled square lit in the
-warning colour for **Half**, with `HALF` also written on the clip's bar. Click it to switch; it is the Inspector's Resolution setting,
+warning colour for **Half**, with `half` also written on the clip's bar. Click it to switch; it is the Inspector's Resolution setting,
 authored the same way and undone the same way. Half holds each decoded frame
 at half width and height: a quarter of the video memory, softer wherever the
 clip is shown larger than half its source size. A locked clip shows its state
@@ -861,7 +861,7 @@ Editing the bar:
 - **A chip beside the pointer** reads out every clip, key and marker drag in
   the ruler's units: how far it has gone and where it lands
   (`+00:00:12  >  00:01:04:07`), the new length for a trim, and what a snap
-  caught (`SNAP playhead`, `SNAP In`, a marker's name, or `clip edge`). It
+  caught (`snap playhead`, `snap In`, a marker's name, or `clip edge`). It
   keeps inside the panel, flipping above the pointer at the foot.
 - **The Stage follows the edit point** while a trim, ripple trim, roll, slip
   or slide is dragged. It shows the frame the edit now falls on, with the edit
@@ -1038,8 +1038,8 @@ Wheel zooms time about the frame under the pointer and Shift+wheel pans it; in
 `CURVES` mode Alt+wheel zooms values about the value under the pointer and
 Ctrl+wheel pans them, and a middle drag pans time with rows or, held with Ctrl,
 values. Because all six of those are gestures, the `KEYS` panel carries no
-stepper buttons for them - only the two things a wheel cannot do, `FIT SEL` and
-`FIT ALL`, which put a selection or the whole animation back on screen, in
+stepper buttons for them - only the two things a wheel cannot do, `Fit sel` and
+`Fit all`, which put a selection or the whole animation back on screen, in
 time and on the Curves graph in value.
 
 The navigator along the Timeline's foot is the whole show in miniature: the
@@ -1079,12 +1079,12 @@ always-on layer.
 
 A tracked camera takes its pose from a **feed**: a tracker protocol the
 Director listens to on a UDP port. Feeds are project state and are set up in
-**File > Project Settings > FEEDS** (a camera's **Feed settings** button opens
+**File > Project Settings > Feeds** (a camera's **Feed settings** button opens
 it there): **Name**, **Listening**, **Protocol**, **Port**, for NatNet the
 **Motive IP**, **Command port** and **Multicast** group, a **Status** line, the
 sensor and fallback lens the plate is sized from, and the **Up axis**,
 **Heading**, **Origin** and **Scale** that place the tracker's numbers on the
-stage. **NEW FEED** adds one; Apply writes the edits as one undo step.
+stage. **New feed** adds one; Apply writes the edits as one undo step.
 
 On the camera, the TRACKING section keeps only what belongs to the camera:
 pick the **Feed**, then the **Rigid body** (NatNet) or **Camera ID** (FreeD,
@@ -1328,7 +1328,7 @@ accepted as described below.
 on disk, `RESCAN` notices. It checks every Library asset, used or not, with
 one stat per file: a size or modification time that differs from what was
 recorded marks the asset as changed. The asset gets an amber corner on its
-thumbnail and **SOURCE CHANGED** in its Status column, and an amber chip at
+thumbnail and **Source changed** in its Status column, and an amber chip at
 the top left of the Library counts the changed files. Accept them with:
 
 - the chip, which accepts every changed source;
@@ -1467,19 +1467,19 @@ source's own timecode - its start timecode plus the frame, drop-frame when the
 file's is - and the frame number. No sound plays: the program has no audio
 path.
 
-**What the header says.** **SOURCE** is the asset's own file, required by the
-project and found on this machine. **SOURCE - NOT CHECKED** is the asset's own
+**What the header says.** **Source** is the asset's own file, required by the
+project and found on this machine. **Source - not checked** is the asset's own
 file when nothing in the project uses it: presence is only asked of required
 content, so a missing file shows the grey placeholder rather than a warning.
-**PROXY** is a video asset's 720p editor proxy, or the proxy its Prefer or
-Require Proxy policy asks for. **PROXY REQUIRED - NOT READY** draws nothing,
-as the wall would, and **OFFLINE** is a missing file. The **Proxy / Full res**
+**Proxy** is a video asset's 720p editor proxy, or the proxy its Prefer or
+Require Proxy policy asks for. **Proxy required - not ready** draws nothing,
+as the wall would, and **Offline** is a missing file. The **Proxy / Full res**
 menu in the header chooses which file the viewer decodes; Full res shows the
 source's own pixels for checking detail, whatever Stage and Program use.
 While the open clip's proxy is still being made, the Proxy menu carries a
 bar along its foot that fills as the proxy is made; its tooltip gives the
 percentage.
-A status that does not fit beside a long name is left out. **DECODING** means frames are still arriving; the last complete one is
+A status that does not fit beside a long name is left out. **Decoding** means frames are still arriving; the last complete one is
 held. The viewer decodes through its own cache, so scrubbing it never counts
 against Program's asset readiness.
 
@@ -1514,8 +1514,10 @@ playhead, resting where a Library drop would.
 **Looking closely.** The wheel zooms about the pointer, a middle drag pans,
 **Fit** (or F) fits the picture and **1:1** shows one source pixel to one
 screen pixel. The channel menu shows red, green, blue or luma alone as grey,
-and the EV buttons add a display-only exposure offset (click the value to
-reset it). Under the picture, the readout gives the source pixel under the
+and the minus and plus marks beside the EV value step a display-only exposure
+offset by half a stop (click the value to reset it). The back and forward
+arrows in the header return to the asset viewed before, and
+forward again. Under the picture, the readout gives the source pixel under the
 pointer and its display values after the project's colour transform. **Used**
 lists this asset's placements in the scene on the Stage; choosing one selects
 it.
@@ -1579,9 +1581,9 @@ tabs below:
   **Bind pose** stops.
 
 While a model's geometry or textures are arriving the header says
-**LOADING**, and Details says what it is waiting for, as the Stage does. A
-model the importer refused says **DID NOT LOAD**; one the renderer could not
-put on the GPU says **LOAD FAILED** with its reason.
+**Loading**, and Details says what it is waiting for, as the Stage does. A
+model the importer refused says **Did not load**; one the renderer could not
+put on the GPU says **Load failed** with its reason.
 
 **Library thumbnails.** A model's Library thumbnail is the same three-quarter
 view under the studio rig, on a plain floor without the grid or the figure,
@@ -1614,7 +1616,7 @@ propose. Each tile's mark lights the plate it is for - the ceiling plate
 is the one over the car - until a plate is in it; then it shows that
 plate's thumbnail. The x on a tile empties it. **3 / 5 / 9 camera** chooses which
 slots the page offers; a plate in a slot the template does not offer stays.
-Each tile's **SYNC** field is that plate's offset: the source frames it
+Each tile's **Sync** field is that plate's offset: the source frames it
 skips so every plate starts on the same instant. A scrub or a typed value is
 one undo step.
 
@@ -1759,7 +1761,7 @@ when negative.
 
 **Where each adjustment lives.**
 
-- *The footage* - which file is in which slot, each plate's **SYNC** offset,
+- *The footage* - which file is in which slot, each plate's **Sync** offset,
   the kept moments, the half-size decode - belongs to the plateset, in the
   Asset Viewer. A change there reaches every take of that set, in the same
   undo step: a take keeps its position in the footage, and is shortened if a
@@ -1769,7 +1771,7 @@ when negative.
 - *One wall* - its position, scale and rotation, its raster, its opacity and
   effects, its time offset - belongs to its slot screen, and stays when the
   take is swapped. Use the time offset to move one wall against the car; use
-  **SYNC** when the footage itself came in out of step.
+  **Sync** when the footage itself came in out of step.
 - *The whole car* - opacity and effects on the vehicle track apply to every
   wall after that wall's own. Where the car stands, how it is turned, how
   far out and how large its walls are, their edge blend and the ceiling are
@@ -1789,13 +1791,13 @@ never cross the network.
 
 Running render nodes reconnect automatically when the editor returns on the
 same Director address, port and show ID. Output Monitor distinguishes the
-process from its editor connection: **CONNECTING** means the process is running
-but has no live session, **CATCHING UP** means it is adopting replicated state,
-and **LIVE** means the session is under editor control. A reconnecting node
-takes the editor's current state directly, so CATCHING UP normally lasts only a
+process from its editor connection: **Connecting** means the process is running
+but has no live session, **Catching up** means it is adopting replicated state,
+and **Live** means the session is under editor control. A reconnecting node
+takes the editor's current state directly, so Catching up normally lasts only a
 few frames however long the node was away. Expand the node row to
 see its acknowledged control frame and the Director's current target. A
-persistent CONNECTING state calls for checking the render machine's saved
+persistent Connecting state calls for checking the render machine's saved
 Director address and show ID, plus network reachability.
 
 **A node's own log.** An expanded node row has **Show log**. It reads the last
@@ -1856,7 +1858,7 @@ password, and do not expose the listener to the public Internet.
 **Finding render machines.** Every lifecycle agent answers discovery on UDP
 47839 (`--lifecycle-discovery-port=N` to move it, `0` to turn it off), and the
 editor asks every two seconds - by broadcast on each IPv4 interface and on
-loopback - listing what answered under **DETECTED ON NETWORK** at the bottom of
+loopback - listing what answered under **Detected on network** at the bottom of
 Hardware Map. Drag a machine onto the map, or click it to drop it at a free
 spot, and its Render Server card starts with the machine's name, address, and
 node index; the first one placed also moves the project's control port to
@@ -1875,7 +1877,7 @@ Server a unique numeric node index plus a numeric IPv4/IPv6 address (a blank
 address means local loopback). Output Monitor derives the endpoint, rejects
 duplicate node indices from lifecycle actions, and displays listener/process
 state plus runtime inventory. Only a cabled card is part of the show: a Render
-Server no cable touches and no output binding names reads `PARKED` on the map -
+Server no cable touches and no output binding names reads `Parked` on the map -
 an alternative configuration - and is never launched, never holds the
 Program gate or the asset cohort for the rest of the cluster, and cannot make a
 cabled card's node index a duplicate. The Director still asks a parked card's
@@ -1908,7 +1910,7 @@ and are never inferred from physical display order.
 
 To move a cable to a different output of the same machine, drag that output
 onto the same input: an input holding a cable from the same machine lights green and reads
-`RELEASE TO MOVE THE CABLE HERE`, and the drop swaps the cable in one undoable
+`Release to move the cable here`, and the drop swaps the cable in one undoable
 step, handing the old cable's feed and its Feed Mapping region to the new
 output. The machine stays cabled throughout. An input cabled from a different
 machine still refuses the drop.
@@ -1951,18 +1953,18 @@ gate also requires authenticated inventory to contain every saved target; an
 exclusive target must report the requested applied mode, and the live render
 process must resolve every bound Feed index before acknowledging readiness. A
 missing target stays
-on its authored logical port and is labelled `MISSING` rather than compacting a
-different connector into its place. Select that binding and use `REPAIR WITH
-NEXT ACTIVE OUTPUT` to explicitly adopt a replacement. Discovery and hotplug
+on its authored logical port and is labelled `missing` rather than compacting a
+different connector into its place. Select that binding and use `Repair with
+next active output` to explicitly adopt a replacement. Discovery and hotplug
 never rewrite bindings, cables, or project files on their own.
 
-A node that could not open its displays reads `OUTPUT FAILED` in Output
+A node that could not open its displays reads `Output failed` in Output
 Monitor, and its row names the reason: the bound display not connected, present
 but switched off, mirroring another, claimed by two bindings, or not offering
 the saved mode, or no display bound to its Render Server at all. That is
 reported separately from asset readiness on purpose.
 
-A node that is connected but cannot draw its frames reads `FRAMES FAILING`, and
+A node that is connected but cannot draw its frames reads `Frames failing`, and
 the cluster headline reads `A NODE CANNOT DRAW ITS FRAMES`. Such a node holds
 its last picture, which on the wall looks like a stall. The row's tooltip and
 its expanded **Drawing** line name the map being drawn (its label and viewport
@@ -2045,7 +2047,7 @@ render output a Tessera takes into its input 1; cables into other inputs are
 not checked, since the processor does not say what they receive.
 
 Processors do not announce themselves. **Find processors**, at the right of
-the DETECTED ON NETWORK strip, searches once: it tries port 8001 (NovaStar)
+the Detected on network strip, searches once: it tries port 8001 (NovaStar)
 and port 80 (Brompton - many devices answer there, and only one that names a
 Tessera model counts) on this machine and every host of each local IPv4
 subnet (the /22 around this machine on a larger one), and lists each
@@ -2094,7 +2096,7 @@ not on the map.
 
 ## Output synchronization
 
-Set the project policy in Hardware Map under `SYNC POLICY`: UNSYNCED,
+Set the project policy in Hardware Map under `Sync policy`: UNSYNCED,
 FRAMELOCK, or EXTERNAL GENLOCK, the required raster and rational refresh, the
 vendor swap-group and present-barrier identifiers, whether a failure is STRICT
 or DEGRADED, and whether a late frame holds the whole group or lets outputs
@@ -2335,7 +2337,7 @@ Reroute points are layout only and never change the picture. A node whose
 output reaches nothing is parked: it is drawn faded, and parking a node to keep
 it for later is not an error. A node that needs an input it does not have yet -
 a Composite with nothing on LAYERS, a Merge with no BASE, a Matte without both
-its images - is disabled until it is wired: its detail line says `DISABLED`
+its images - is disabled until it is wired: its detail line says `Disabled`
 (hover it to see what it is waiting for), it is drawn faded, and its wires
 carry nothing, so whatever it feeds waits with it. An Output with nothing wired
 is disabled the same way, and Program then shows the scene as authored. A node
@@ -2355,11 +2357,11 @@ as does **Collapse** or **Expand** on the node's menu. Collapsing is layout
 only and never changes the picture.
 
 **Bypass** passes a node through as if it did nothing: press **D**, choose
-Bypass on the node's menu, or click **BYPASS** at the top of its Parameters.
+Bypass on the node's menu, or click **Bypass** at the top of its Parameters.
 A bypassed node renders exactly as the node at its neutral settings - no
 change to the picture and no extra render pass - however its values are set,
 so you can compare with and without an effect while keeping its settings.
-It is marked **BYPASSED** under its title in amber, its body is dimmed and
+It is marked **Bypassed** under its title in amber, its body is dimmed and
 its wire fades. Press D again, or **Restore**, to put it back to work; with
 several nodes selected, D bypasses them all unless every one already is.
 Effects, Radial Array and Merge can be bypassed; a bypassed Merge passes its
@@ -2388,7 +2390,7 @@ the selection. A graph has one Output and a source one Scene Layer, so those
 are not pasted or duplicated where they would be a second; a note says so.
 
 **F** frames the selection, or the whole graph when nothing is selected, and
-**Home** frames the whole graph. **MAP** in the toolbar shows a minimap of
+**Home** frames the whole graph. **Map** in the toolbar shows a minimap of
 the graph in the canvas's corner: the outline is what is on screen, and
 pressing or dragging in it moves the view there. Whether it is shown is kept
 with the workspace layout.
@@ -2503,7 +2505,7 @@ Curves points are dragged directly on the graph; clicking empty graph space
 adds a point there. Numeric fields remain alongside these surfaces for exact
 entry and keyboard work, not as substitutes for the visual gestures.
 The contextual note on a structured color or texture effect has an adjacent
-button that activates its `COLOR` or `TEXTURE` dock tab. Chroma Key exposes key
+**Open color** or **Open texture** button that activates that dock tab. Chroma Key exposes key
 RGB, tolerance, softness, signed edge growth/erosion, spill suppression, and
 Mix; Luma Key exposes its low/high thresholds, independent softness, matte
 invert, and Mix directly in Properties.
@@ -2528,7 +2530,7 @@ the pointer, front to back - including elements the camera is partly inside,
 such as a floor, a wall or a Blender room, which a plain click leaves to the
 camera. The menu uses the same authored names shown in Scene and Inspector.
 
-Stage shows `LOADING STAGE ASSETS...` while its models, material textures,
+Stage shows `Loading stage assets...` while its models, material textures,
 media or display color transform are being prepared. The notice clears when
 Stage is ready; Program and output nodes may finish loading earlier. A failed
 asset shows a failure message instead. Selection and camera navigation remain
@@ -2799,13 +2801,13 @@ see [Hardware Map and LED processors](#hardware-map-and-led-processors).
 Feed mappings support flat,
 horizontal-arc, and imported-mesh surfaces. For an imported projection mesh,
 split the calibrated LED geometry externally, retain a shared model origin, and
-import each feed mesh with `+ IMPORT UV MESH`. Its persistent projection asset
+import each feed mesh with `+ Import UV mesh`. Its persistent projection asset
 is referenced by absolute path and reported for readiness exactly like media
 and models. UV0 represents the full connector image; it is not material UV
 space.
 
 A surface reaches an output by being dragged onto it. Drag a row out of
-`PROJECTION SURFACES` and drop it on the output that drives that part of the
+`Projection surfaces` and drop it on the output that drives that part of the
 wall - its row in the list, or its rectangle in the mapping area, whichever the
 operator is already looking at - and the drop switches that output to the
 surface and takes its whole raster as the region. Every output that can accept
@@ -2814,7 +2816,7 @@ surface an output is on rather than offering a stepper to hunt through them:
 cycling blindly past eight walls to find the ninth is what a control looks like
 when the gesture was never decided.
 
-Each surface faces the way its **YAW** and **PITCH** turn it in Surface
+Each surface faces the way its **Yaw** and **Pitch** turn it in Surface
 Calibration. Yaw turns the face about the stage's up axis. Pitch then tilts it
 about its own right edge: 90 degrees lays it flat facing down, which is a
 ceiling over the viewer, and -90 degrees is a floor. A ceiling at the height
@@ -2850,7 +2852,7 @@ anything that should wrap the room in the scene instead.
 Viewport and surface rows can be named, reordered and copied in the list.
 Double-click a row, or click it and press F2, to type a name; Enter keeps it
 and Escape leaves the old one. An unnamed viewport is listed by its window and
-position, such as `WINDOW 01 | VIEWPORT 03`. Drag a viewport row up or down
+position, such as `Window 01  |  viewport 03`. Drag a viewport row up or down
 among the rows of its own window to reorder it - that order is also the order
 viewports draw in, so a later viewport covers an earlier one where they
 overlap. Drag a surface row onto another surface row to reorder the surfaces;
@@ -2876,16 +2878,16 @@ of viewport rows may target the same logical window index; they are composited
 into that window in stable document order. Every viewport explicitly authors
 all four viewport properties.
 
-Select a viewport and use the **OUTPUT WINDOW / DESTINATION PIXELS** fields
+Select a viewport and use the **Output window / destination pixels** fields
 below the mapping canvas to enter its X, Y, W and H exactly. The separate
-**CANVAS / SOURCE PIXELS** or **LED SURFACE / SOURCE PIXELS** fields control
+**Canvas / source pixels** or **LED surface / source pixels** fields control
 the content crop without moving the viewport. Each heading states the extent
 its fields are held within: the output window's raster, the scene canvas, or
-the assigned LED surface's **RASTER** (set under Surface Calibration, and
+the assigned LED surface's **Raster** (set under Surface Calibration, and
 independent of the canvas). A physical crop that stops short means that
 surface's raster is smaller than the region wanted. Imported UV meshes use their full
 surface raster, so source crop fields are hidden for those mappings. Click a
-number to type or drag it to scrub. **+ ADD VIEWPORT** duplicates the selected
+number to type or drag it to scrub. **+ Add viewport** duplicates the selected
 source and viewport size in the same window; set each copy's destination X to
 the required spacing.
 For the Mosaic example the last viewport ends at x=14976, leaving a 384-pixel
@@ -2895,7 +2897,7 @@ or assign individual calibrated surfaces.
 
 Canvas crops are measured in the scene's canvas, so a wall wider than one
 connector needs a canvas as large as the wall's whole raster. Set it in
-Hardware Map under **PROJECT SETUP** with **Canvas W** and **Canvas H** (up to
+Hardware Map under **Project setup** with **Canvas W** and **Canvas H** (up to
 16384 pixels per axis). The value applies to every scene, so Program
 transitions always join scenes of one size; the edit replicates to every node
 and one undo restores the previous size.

@@ -150,8 +150,8 @@ void CompositorPanel::draw_nodes(Frame &f) {
     if (compositor_label(ctx, title_bounds, title, ctx.theme().text,
                          compositor_title_text, view_.zoom)) {
       const std::string detail =
-          passed_through ? std::string{"BYPASSED"}
-          : waiting      ? std::string{"DISABLED"}
+          passed_through ? std::string{"Bypassed"}
+          : waiting      ? std::string{"Disabled"}
                          : compositor_node_detail(*visual.node, elements);
       const gui::Rect detail_line{text_area.x, title_line.bottom(),
                                   text_area.width, node_detail_height};
@@ -191,7 +191,8 @@ void CompositorPanel::draw_nodes(Frame &f) {
     if (chrome_readable) {
       const bool over = toggle.contains(ctx.pointer_x(), ctx.pointer_y());
       if (over) {
-        ctx.panel(toggle, with_alpha(ctx.theme().widget_hover, 0.9F));
+        ctx.rounded(toggle, with_alpha(ctx.theme().widget_hover, 0.9F),
+                    ctx.theme().radius_small);
       }
       draw_twirl(ctx, toggle.center_x(), toggle.center_y(), !folded,
                  over ? ctx.theme().text : ctx.theme().text_muted);
@@ -268,7 +269,7 @@ void CompositorPanel::draw_nodes(Frame &f) {
         static_cast<void>(compositor_label(
             ctx,
             gui::span_x(gui::rule_y(pins, input->y, row_height), pins.x, limit),
-            input->descriptor->name,
+            gui::sentence_case(input->descriptor->name),
             compatible ? ctx.theme().text : ctx.theme().text_muted,
             compositor_pin_text, view_.zoom));
       }
@@ -280,7 +281,8 @@ void CompositorPanel::draw_nodes(Frame &f) {
             ctx,
             gui::span_x(gui::rule_y(pins, output->y, row_height), right - width,
                         right),
-            output->descriptor->name, ctx.theme().text_muted,
+            gui::sentence_case(output->descriptor->name),
+            ctx.theme().text_muted,
             compositor_pin_text, view_.zoom));
       }
     }

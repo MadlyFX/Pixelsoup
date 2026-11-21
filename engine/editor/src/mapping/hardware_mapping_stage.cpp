@@ -369,19 +369,19 @@ void HardwareMappingPanel::draw_stage(Frame &f) {
         std::string label{port.name};
         if (entry.device.kind == topology::HardwareDeviceKind::RenderServer &&
             port.direction == topology::HardwarePortDirection::Output) {
-          label = "OUT " + std::to_string(port.index) + "  " + label;
+          label = "Out " + std::to_string(port.index) + "  " + label;
         } else if (entry.device.kind ==
                        topology::HardwareDeviceKind::LedProcessor &&
                    port.direction == topology::HardwarePortDirection::Input &&
                    port_shown.input != nullptr) {
-          label = "IN " +
+          label = "In " +
                   std::to_string(topology::processor_input_number(port.index)) +
                   "  " + label;
         }
         if (port_shown.runtime_state == RuntimePortState::Missing) {
-          label += "  MISSING";
+          label += "  missing";
         } else if (port_shown.runtime_state == RuntimePortState::Stale) {
-          label += "  LAST SEEN";
+          label += "  last seen";
         }
         const float width = std::min(ctx.font_width(label) + 12.0F, 220.0F);
         const bool input =
@@ -452,23 +452,23 @@ void HardwareMappingPanel::draw_cable_prompt(Frame &f) {
       std::string label;
       switch (frame.link_feedback) {
       case HardwareLinkFeedback::Compatible:
-        label = "RELEASE TO CONNECT";
+        label = "Release to connect";
         break;
       case HardwareLinkFeedback::Replaces:
-        label = "RELEASE TO MOVE THE CABLE HERE";
+        label = "Release to move the cable here";
         break;
       case HardwareLinkFeedback::Incompatible:
-        label = "INCOMPATIBLE SIGNAL";
+        label = "Incompatible signal";
         break;
       case HardwareLinkFeedback::Occupied:
-        label = "INPUT ALREADY CONNECTED";
+        label = "Input already connected";
         break;
       case HardwareLinkFeedback::AwaitingTarget:
-        label = "CLICK OR DRAG TO A GREEN INPUT";
+        label = "Click or drag to a green input";
         break;
       default:
-        label = "DRAG " + port_label(from->kind, pending_link_->port) +
-                " TO AN INPUT";
+        label = "Drag " + port_label(from->kind, pending_link_->port) +
+                " to an input";
         break;
       }
       ctx.label(gui::Rect{canvas.x + 10.0F, canvas.y + 7.0F,
@@ -479,13 +479,13 @@ void HardwareMappingPanel::draw_cable_prompt(Frame &f) {
     std::string_view notice;
     switch (link_notice_) {
     case HardwareLinkFeedback::Incompatible:
-      notice = "CABLE NOT CREATED - INCOMPATIBLE SIGNAL";
+      notice = "Cable not created - incompatible signal";
       break;
     case HardwareLinkFeedback::Occupied:
-      notice = "CABLE NOT CREATED - INPUT ALREADY CONNECTED";
+      notice = "Cable not created - input already connected";
       break;
     case HardwareLinkFeedback::Missed:
-      notice = "CABLE NOT CREATED - DROP ON AN INPUT PORT";
+      notice = "Cable not created - drop on an input port";
       break;
     default:
       break;
@@ -528,7 +528,7 @@ void HardwareMappingPanel::draw_navigation_hint(Frame &f) {
   if (map.devices.empty()) {
     ctx.label(gui::Rect{canvas.x + 16.0F, canvas.y + 34.0F,
                         canvas.width - 32.0F, 22.0F},
-              "NO DEVICES CONFIGURED",
+              "No devices configured",
               ctx.theme().text_muted);
   }
 }

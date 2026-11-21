@@ -1743,7 +1743,7 @@ void slip_explains_invalid_source_metadata_and_single_frame_media() {
   const auto rejected = invalid.frame(537.0F, 113.0F, false);
   UI_CHECK(rejected.timeline_edits.empty());
   UI_CHECK(rejected.clip_status_error);
-  UI_CHECK(rejected.clip_status.find("SLIP UNAVAILABLE") != std::string::npos);
+  UI_CHECK(rejected.clip_status.find("Slip unavailable") != std::string::npos);
   Harness still;
   still.elements[1].sequence_count = 1U;
   static_cast<void>(still.click(458.0F, 17.0F));
@@ -4236,7 +4236,7 @@ void a_clip_drag_reads_out_its_change_landing_and_snap() {
            "+00:00:10  >  00:00:00:30");
   // Thirty frames on, its start lands on the playhead at frame 50.
   UI_CHECK(h.frame(722.0F, 113.0F, true).drag_readout ==
-           "+00:00:30  >  00:00:01:00   SNAP playhead");
+           "+00:00:30  >  00:00:01:00   snap playhead");
   // Back past where it began.
   UI_CHECK(h.frame(463.0F, 113.0F, true).drag_readout ==
            "-00:00:05  >  00:00:00:15");
@@ -4248,7 +4248,7 @@ void a_clip_drag_reads_out_its_change_landing_and_snap() {
   static_cast<void>(trim.frame(703.0F, 113.0F, false));
   static_cast<void>(trim.frame(703.0F, 113.0F, true));
   UI_CHECK(trim.frame(666.0F, 113.0F, true).drag_readout ==
-           "OUT -00:00:05  >  00:00:01:04   LENGTH 00:00:35");
+           "Out -00:00:05  >  00:00:01:04   length 00:00:35");
   static_cast<void>(trim.frame(666.0F, 113.0F, false));
 }
 
@@ -4273,7 +4273,7 @@ void a_dragged_edit_point_asks_the_stage_to_show_it() {
            (std::vector<scene::ClipTimingOverride>{
                {clip_node, scene::ClipTiming{20, 35, 0, 0, 0}}}));
   UI_CHECK(trimmed.edit_preview->caption ==
-           "OUT  LAST FRAME  00:00:01:04");
+           "Out  last frame  00:00:01:04");
   UI_CHECK(!h.frame(666.0F, 113.0F, false).edit_preview.has_value());
 
   // A ripple out five frames longer pushes the next clip along with it, and
@@ -4519,7 +4519,7 @@ void a_track_bar_moves_trims_and_cuts_the_track_as_one_clip() {
   UI_CHECK(h.panel.dragging_clip());
   const editor::TimelinePanelFrame moving = h.frame(574.0F, 136.0F, true);
   UI_CHECK(moving.clip_edits.empty());
-  UI_CHECK(moving.drag_readout.starts_with("TRACK +"));
+  UI_CHECK(moving.drag_readout.starts_with("Track +"));
   const editor::TimelinePanelFrame moved = h.frame(574.0F, 136.0F, false);
   UI_CHECK(moved.clip_edits ==
            (std::vector<editor::TimelineClipEdit>{

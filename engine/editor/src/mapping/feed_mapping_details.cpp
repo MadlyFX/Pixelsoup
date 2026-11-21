@@ -51,7 +51,7 @@ void FeedMappingPanel::draw_details(Frame &f) {
                 feed_output_identity(selected_map->node_index),
                 ctx.theme().text);
     } else {
-      ctx.label(projection_title, "OUTPUT PROJECTION", ctx.theme().text_muted);
+      ctx.label(projection_title, "Output projection", ctx.theme().text_muted);
     }
 
     // Rows down the column 10px in from its sides; each call says how tall
@@ -72,7 +72,7 @@ void FeedMappingPanel::draw_details(Frame &f) {
           has_surfaces ? gui::column(modes, 0U, 2U, field_gap) : modes;
       const gui::Rect physical_mode = gui::column(modes, 1U, 2U, field_gap);
       if (ctx.button(gui::ui_id(id_, "feed.mode.canvas", selected_map->node.value()),
-                     canvas_mode, "CANVAS") &&
+                     canvas_mode, "Canvas") &&
           selected_map->projection != output::FeedProjection::CanvasSlice) {
         const scene::CanvasRect source =
             scene::contains(canvas, selected_map->source)
@@ -86,7 +86,7 @@ void FeedMappingPanel::draw_details(Frame &f) {
       }
       if (has_surfaces &&
           ctx.button(gui::ui_id(id_, "feed.mode.physical", selected_map->node.value()),
-                     physical_mode, "PHYSICAL") &&
+                     physical_mode, "Physical") &&
           selected_map->projection != output::FeedProjection::PlanarSurface) {
         const output::ProjectionSurface *target =
             surface_or_null(feed_map, selected_surface_node_);
@@ -106,19 +106,19 @@ void FeedMappingPanel::draw_details(Frame &f) {
         ctx.outline(physical_mode, ctx.theme().accent, 1.5F);
       }
 
-      std::string_view status{"SHARED CANVAS CROP"};
+      std::string_view status{"Shared canvas crop"};
       gui::UiColor status_color = ctx.theme().text_muted;
       if (selected_map->projection == output::FeedProjection::PlanarSurface) {
         if (selected_map->perspective_ready()) {
           status = uv_mesh_domain
-                       ? std::string_view{"CALIBRATED UV SURFACE - READY"}
-                       : std::string_view{"CALIBRATED WORLD SURFACE - READY"};
+                       ? std::string_view{"Calibrated UV surface - ready"}
+                       : std::string_view{"Calibrated world surface - ready"};
           status_color = ctx.theme().good;
         } else if (feed_map.surface_for(selected_map->surface) == nullptr) {
-          status = "WORLD SURFACE - MISSING ASSIGNMENT";
+          status = "World surface - missing assignment";
           status_color = ctx.theme().warning;
         } else {
-          status = "WORLD SURFACE - REGION OUTSIDE RASTER";
+          status = "World surface - region outside raster";
           status_color = ctx.theme().warning;
         }
       }
@@ -127,7 +127,7 @@ void FeedMappingPanel::draw_details(Frame &f) {
     // A project with no surfaces authored has no surface row: a heading over an
     // empty well is a container invented to hold an exception.
     if (has_surfaces) {
-      ctx.label(details_column.next(feed_details_label_height, 1.0F), "SURFACE",
+      ctx.label(details_column.next(feed_details_label_height, 1.0F), "Surface",
                 ctx.theme().text_muted);
       // A surface reaches an output by being dragged onto it, so this row
       // states the surface that is on this one and takes the drop as well. It
@@ -149,7 +149,7 @@ void FeedMappingPanel::draw_details(Frame &f) {
       if (assigned != nullptr) {
         ctx.label(assignment_label,
                   assigned->name.empty()
-                      ? std::string_view{"UNTITLED SURFACE"}
+                      ? std::string_view{"Untitled surface"}
                       : std::string_view{assigned->name},
                   ctx.theme().text);
         if (assignment_interaction.clicked) {
@@ -157,9 +157,9 @@ void FeedMappingPanel::draw_details(Frame &f) {
           frame.surface_selection = assigned->node;
         }
       } else if (selected_map->surface != doc::NodeId{}) {
-        ctx.label(assignment_label, "MISSING SURFACE", ctx.theme().warning);
+        ctx.label(assignment_label, "Missing surface", ctx.theme().warning);
       } else {
-        ctx.label(assignment_label, "NO SURFACE", ctx.theme().text_muted);
+        ctx.label(assignment_label, "No surface", ctx.theme().text_muted);
         ctx.tooltip(surface_choice, "Drag a surface here to assign it");
       }
       if (surface_drag_active) {
@@ -192,7 +192,7 @@ void FeedMappingPanel::draw_surface_calibration(
   ctx.panel(gui::cell(gui::inset(details, 9.0F, 0.0F), details_column.next(1.0F, 5.0F)),
             ctx.theme().divider);
   const gui::Rect calibration_heading = details_column.next(20.0F, 2.0F);
-  ctx.label(calibration_heading, "SURFACE CALIBRATION",
+  ctx.label(calibration_heading, "Surface calibration",
             ctx.theme().text_muted);
 
   const output::ProjectionSurface *const details_surface =
@@ -201,7 +201,7 @@ void FeedMappingPanel::draw_surface_calibration(
     const bool details_locked = details_surface->locked;
     if (details_locked) {
       gui::Rect locked_strip = calibration_heading;
-      ctx.label(gui::cut_right(locked_strip, 68.0F), "LOCKED",
+      ctx.label(gui::cut_right(locked_strip, 68.0F), "Locked",
                 ctx.theme().warning);
       ctx.push_pointer_block();
     }
@@ -265,8 +265,8 @@ void FeedMappingPanel::draw_surface_calibration(
     };
 
     const auto page_fields = field_columns(2U, 7.0F);
-    if (ctx.button(gui::ui_id(id_, "feed.surface.geometry-page"), page_fields[0], "GEOMETRY")) surface_color_page_ = false;
-    if (ctx.button(gui::ui_id(id_, "feed.surface.color-page"), page_fields[1], "COLOUR")) surface_color_page_ = true;
+    if (ctx.button(gui::ui_id(id_, "feed.surface.geometry-page"), page_fields[0], "Geometry")) surface_color_page_ = false;
+    if (ctx.button(gui::ui_id(id_, "feed.surface.color-page"), page_fields[1], "Colour")) surface_color_page_ = true;
     const gui::UiId name_id = gui::ui_id(id_, "feed.surface.name", surface_details_node_.value());
     const gui::UiId camera_id = gui::ui_id(id_, "feed.surface.camera-inverse", surface_details_node_.value());
     if (!surface_color_page_) {
@@ -276,21 +276,21 @@ void FeedMappingPanel::draw_surface_calibration(
     const gui::Rect mesh_shape = fields[2U];
     if (ctx.button(gui::ui_id(id_, "feed.surface.shape.planar",
                        surface_details_node_.value()),
-                   planar_shape, "FLAT") &&
+                   planar_shape, "Flat") &&
         surface_shape_ != output::ProjectionSurfaceShape::Planar) {
       surface_shape_ = output::ProjectionSurfaceShape::Planar;
       emit_surface_edit();
     }
     if (ctx.button(
             gui::ui_id(id_, "feed.surface.shape.arc", surface_details_node_.value()),
-            arc_shape, "ARC") &&
+            arc_shape, "Arc") &&
         surface_shape_ != output::ProjectionSurfaceShape::HorizontalArc) {
       surface_shape_ = output::ProjectionSurfaceShape::HorizontalArc;
       emit_surface_edit();
     }
     if (ctx.button(gui::ui_id(id_, "feed.surface.shape.mesh",
                        surface_details_node_.value()),
-                   mesh_shape, "UV MESH") &&
+                   mesh_shape, "UV mesh") &&
         surface_shape_ != output::ProjectionSurfaceShape::ImportedMesh) {
       surface_shape_ = output::ProjectionSurfaceShape::ImportedMesh;
       // An imported surface is not document-valid until it has a UV mesh.
@@ -308,15 +308,15 @@ void FeedMappingPanel::draw_surface_calibration(
                    : mesh_shape);
     ctx.outline(selected_shape, ctx.theme().accent, 1.5F);
 
-    fields = labelled_columns("NAME", 1U);
+    fields = labelled_columns("Name", 1U);
     if (ctx.text_field(name_id, fields[0U], surface_name_)) {
       surface_name_dirty_ = true;
     }
 
     fields = labelled_columns(
         surface_shape_ == output::ProjectionSurfaceShape::ImportedMesh
-            ? std::string_view{"ORIGIN"}
-            : std::string_view{"CENTER"},
+            ? std::string_view{"Origin"}
+            : std::string_view{"Center"},
         3U);
     draw_float(
         gui::ui_id(id_, "feed.surface.center.x", surface_details_node_.value()),
@@ -337,10 +337,10 @@ void FeedMappingPanel::draw_surface_calibration(
                    static_cast<double>(surface_geometry_.right.x)) *
         180.0 / pi;
     double changed_yaw{};
-    fields = labelled_columns("YAW", 1U);
+    fields = labelled_columns("Yaw", 1U);
     if (surface_numbers_.draw(
             ctx, gui::ui_id(id_, "feed.surface.yaw", surface_details_node_.value()),
-            fields[0U], "YAW", yaw_degrees, 0.25, changed_yaw, 1)) {
+            fields[0U], "Yaw", yaw_degrees, 0.25, changed_yaw, 1)) {
       output::set_yaw_keeping_pitch(
           surface_geometry_,
           static_cast<float>(std::clamp(changed_yaw, -3600.0, 3600.0) /
@@ -357,7 +357,7 @@ void FeedMappingPanel::draw_surface_calibration(
         std::atan2(static_cast<double>(pitch_basis.sine),
                    static_cast<double>(pitch_basis.cosine)) *
         180.0 / pi;
-    fields = labelled_columns("PITCH", 1U);
+    fields = labelled_columns("Pitch", 1U);
     const auto set_pitch = [&](double degrees) {
       output::orient(surface_geometry_, static_cast<float>(yaw_degrees / 360.0),
                      static_cast<float>(degrees / 360.0));
@@ -378,19 +378,19 @@ void FeedMappingPanel::draw_surface_calibration(
     if (surface_numbers_.draw(
             ctx,
             gui::ui_id(id_, "feed.surface.pitch", surface_details_node_.value()),
-            pitch_field, "PITCH", pitch_degrees, 0.25, changed_pitch, 1)) {
+            pitch_field, "Pitch", pitch_degrees, 0.25, changed_pitch, 1)) {
       set_pitch(std::clamp(changed_pitch, -180.0, 180.0));
     }
 
     if (surface_shape_ == output::ProjectionSurfaceShape::HorizontalArc) {
-      fields = labelled_columns("ARC", 2U);
+      fields = labelled_columns("Arc", 2U);
       double bend_degrees =
           static_cast<double>(surface_horizontal_arc_turns_) * 360.0;
       double changed_bend{};
       if (surface_numbers_.draw(
               ctx,
               gui::ui_id(id_, "feed.surface.arc", surface_details_node_.value()),
-              fields[0U], "DEG", bend_degrees, 0.25, changed_bend, 1)) {
+              fields[0U], "Deg", bend_degrees, 0.25, changed_bend, 1)) {
         changed_bend = std::clamp(changed_bend, -179.0, 179.0);
         if (std::abs(changed_bend) < 0.1) {
           changed_bend = changed_bend < 0.0 ? -0.1 : 0.1;
@@ -403,7 +403,7 @@ void FeedMappingPanel::draw_surface_calibration(
       if (surface_numbers_.draw(
               ctx,
               gui::ui_id(id_, "feed.surface.columns", surface_details_node_.value()),
-              fields[1U], "COL", static_cast<double>(surface_mesh_columns_),
+              fields[1U], "Col", static_cast<double>(surface_mesh_columns_),
               1.0, changed_columns, 0)) {
         surface_mesh_columns_ =
             static_cast<core::u32>(std::llround(std::clamp(
@@ -423,8 +423,8 @@ void FeedMappingPanel::draw_surface_calibration(
       if (ctx.button(gui::ui_id(id_, "feed.surface.mesh.browse",
                          surface_details_node_.value()),
                      details_column.next(field_height, 5.0F),
-                     surface_mesh_source_.empty() ? "CHOOSE UV MESH"
-                                                  : "REPLACE UV MESH")) {
+                     surface_mesh_source_.empty() ? "Choose UV mesh"
+                                                  : "Replace UV mesh")) {
         mesh_browse_pending_ = true;
         // A replacement may deliberately overwrite the same path. Record a
         // new generation without doing any file work on this UI frame; the
@@ -445,7 +445,7 @@ void FeedMappingPanel::draw_surface_calibration(
             surface_mesh_scale_,
             FeedSurfaceTransform::None};
       }
-      fields = labelled_columns("SCALE", 1U);
+      fields = labelled_columns("Scale", 1U);
       double changed_scale{};
       if (surface_numbers_.draw(ctx,
                                 gui::ui_id(id_, "feed.surface.mesh.scale",
@@ -463,7 +463,7 @@ void FeedMappingPanel::draw_surface_calibration(
     }
 
     if (surface_shape_ != output::ProjectionSurfaceShape::ImportedMesh) {
-      fields = labelled_columns("SIZE", 2U);
+      fields = labelled_columns("Size", 2U);
       draw_float(
           gui::ui_id(id_, "feed.surface.width", surface_details_node_.value()),
           fields[0U], "W", surface_geometry_.width, 0.01, 0.01, 1'000'000.0,
@@ -474,11 +474,11 @@ void FeedMappingPanel::draw_surface_calibration(
           3);
     } else {
       ctx.label(details_column.next(16.0F, 4.0F),
-                "AUTHORED COORDINATES / SHARED ORIGIN",
+                "Authored coordinates / shared origin",
                 ctx.theme().text_muted);
     }
 
-    fields = labelled_columns("RASTER", 2U, 7.0F);
+    fields = labelled_columns("Raster", 2U, 7.0F);
     const auto draw_raster = [&](gui::UiId field_id, const gui::Rect &field,
                                  std::string_view axis, core::u32 &value) {
       double changed{};
@@ -502,9 +502,9 @@ void FeedMappingPanel::draw_surface_calibration(
       bool changed = ctx.checkbox(gui::ui_id(id_, "feed.surface.color-enabled", surface_details_node_.value()),
           details_column.next(24.0F, 8.0F), surface_color_.enabled,
           "Enable compensation");
-      ctx.label(details_column.next(20.0F, 4.0F), "WALL PRIMARIES (LINEAR)",
+      ctx.label(details_column.next(20.0F, 4.0F), "Wall primaries (linear)",
                 ctx.theme().text_muted);
-      constexpr std::array<std::string_view,3> rows{"RED", "GREEN", "BLUE"};
+      constexpr std::array<std::string_view,3> rows{"Red", "Green", "Blue"};
       for (std::size_t row = 0; row < 3U; ++row) {
         const auto cells = labelled_columns(rows[row], 3U);
         for (std::size_t column = 0; column < 3U; ++column) {

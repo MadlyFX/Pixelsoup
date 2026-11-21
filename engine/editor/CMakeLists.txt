@@ -531,6 +531,21 @@ if(BUILD_TESTING)
         mediaserver_editor_color_correction_tests PROPERTIES FOLDER "tests"
     )
 
+    # Fails on a colour written as numbers in the editor's sources outside
+    # its short allowlist (docs/ui-design.md: colours come from gui::Theme).
+    add_executable(mediaserver_editor_inline_colour_guard_tests
+        tests/inline_colour_guard_tests.cpp
+    )
+    mediaserver_set_project_options(mediaserver_editor_inline_colour_guard_tests)
+    add_test(
+        NAME mediaserver.editor_inline_colour_guard
+        COMMAND mediaserver_editor_inline_colour_guard_tests
+            ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_target_properties(
+        mediaserver_editor_inline_colour_guard_tests PROPERTIES FOLDER "tests"
+    )
+
     add_executable(mediaserver_editor_asset_viewer_tests
         tests/asset_viewer_panel_tests.cpp
     )

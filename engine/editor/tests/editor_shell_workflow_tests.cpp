@@ -356,7 +356,7 @@ void workflow(const char* project_path, const char* workspace_path) {
   while (SDL_GetTicks() < failure_deadline) {
     const auto observed = frame("Stage missing model");
     if (!observed.stage_assets.loading &&
-        observed.stage_assets.headline == "STAGE ASSET LOAD FAILED") {
+        observed.stage_assets.headline == "Stage asset load failed") {
       saw_failure = true;
       break;
     }

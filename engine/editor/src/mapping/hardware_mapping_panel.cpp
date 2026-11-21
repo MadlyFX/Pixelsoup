@@ -23,8 +23,8 @@ using namespace mapping::hardware;
 std::string_view hardware_window_settings_source_text(
     topology::HardwareWindowMode mode) noexcept {
   return mode == topology::HardwareWindowMode::Inherit
-             ? std::string_view{"USES LAUNCH SETTINGS"}
-             : std::string_view{"USES PROJECT SETTINGS"};
+             ? std::string_view{"Uses launch settings"}
+             : std::string_view{"Uses project settings"};
 }
 
 IsoPoint project_isometric(const IsometricProjection &projection,
@@ -607,7 +607,7 @@ bool HardwareMappingPanel::begin_frame(Frame &f) {
       (selection_.kind == HardwareSelectionKind::Link &&
        map.link(selection_.node) != nullptr);
   const std::string configured_count = hardware_count_text(map.devices.size());
-  title(ctx, bounds, "HARDWARE MAPPING",
+  title(ctx, bounds, "Hardware mapping",
         valid_selection ? std::string_view{}
                         : std::string_view{configured_count});
   if (valid_selection) {
@@ -617,8 +617,8 @@ bool HardwareMappingPanel::begin_frame(Frame &f) {
     const gui::Rect remove_bounds = gui::cut_right(title_strip, 124.0F);
     const std::string_view label =
         selection_.kind == HardwareSelectionKind::Device
-            ? std::string_view{"REMOVE DEVICE"}
-            : std::string_view{"DISCONNECT CABLE"};
+            ? std::string_view{"Remove device"}
+            : std::string_view{"Disconnect cable"};
     if (ctx.button(gui::ui_id(id_, "hardware.remove"), remove_bounds, label)) {
       frame.remove = HardwareDeleteRequest{selection_};
     }

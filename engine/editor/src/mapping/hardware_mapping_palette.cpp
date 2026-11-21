@@ -38,7 +38,7 @@ void HardwareMappingPanel::draw_palette(Frame &f) {
     gui::Rect edge = palette;
     ctx.panel(gui::cut_right(edge, 1.0F), ctx.theme().divider);
   }
-  ctx.label(layout.header, "DEVICES", ctx.theme().text_muted);
+  ctx.label(layout.header, "Devices", ctx.theme().text_muted);
   ctx.tooltip(layout.header, "Drag a device onto the floor to place it");
 
   // Every palette picture is drawn after the loop, in one sprite run: one
@@ -120,7 +120,7 @@ void HardwareMappingPanel::draw_project_setup(Frame &f) {
   // card made a wall configuration both repetitive and easy to diverge.
   if (f.fits(layout.control_port.field)) {
     ctx.panel(layout.setup_rule, ctx.theme().divider);
-    ctx.label(layout.setup_heading, "PROJECT SETUP", ctx.theme().text_muted);
+    ctx.label(layout.setup_heading, "Project setup", ctx.theme().text_muted);
     ctx.label(layout.control_port.label, "Control port",
               ctx.theme().text_muted);
     double changed_port{};
@@ -135,8 +135,8 @@ void HardwareMappingPanel::draw_project_setup(Frame &f) {
           map.control.node, static_cast<core::u32>(rounded)};
     }
     const std::string_view setup_status =
-        map.control.authored ? std::string_view{"SAVED PROJECT RANGE"}
-                             : std::string_view{"DEFAULT - EDIT TO SAVE"};
+        map.control.authored ? std::string_view{"Saved project range"}
+                             : std::string_view{"Default - edit to save"};
     ctx.label(layout.setup_status, setup_status, ctx.theme().text_muted);
   }
 
@@ -188,7 +188,7 @@ void HardwareMappingPanel::draw_sync_policy(Frame &f) {
   // policy governs are derived from the very cables drawn in this panel.
   if (f.fits(layout.sync_mode)) {
     ctx.panel(layout.sync_rule, ctx.theme().divider);
-    ctx.label(layout.sync_heading, "SYNC POLICY", ctx.theme().text_muted);
+    ctx.label(layout.sync_heading, "Sync policy", ctx.theme().text_muted);
 
     sync::SyncPolicy edited = sync_policy;
     bool changed = false;
@@ -216,7 +216,7 @@ void HardwareMappingPanel::draw_sync_policy(Frame &f) {
       return interaction.clicked;
     };
 
-    std::string mode_label{"MODE: "};
+    std::string mode_label{"Mode: "};
     mode_label += sync::sync_mode_name(sync_policy.mode);
     if (cycle_button("hardware.sync.mode", layout.sync_mode, mode_label,
                      sync_policy.requires_physical_sync())) {
@@ -307,7 +307,7 @@ void HardwareMappingPanel::draw_sync_policy(Frame &f) {
       }
       rows.space(2.0F);
 
-      std::string failure_label{"ON FAILURE: "};
+      std::string failure_label{"On failure: "};
       failure_label += sync::sync_failure_policy_name(sync_policy.failure);
       if (cycle_button("hardware.sync.failure",
                        rows.next(details_row_height - 2.0F, 2.0F),
@@ -320,7 +320,7 @@ void HardwareMappingPanel::draw_sync_policy(Frame &f) {
         changed = true;
       }
 
-      std::string late_label{"LATE FRAME: "};
+      std::string late_label{"Late frame: "};
       late_label += sync::late_frame_policy_name(sync_policy.late_frame);
       if (cycle_button("hardware.sync.late-frame",
                        rows.next(details_row_height - 2.0F, 4.0F), late_label,
@@ -338,10 +338,10 @@ void HardwareMappingPanel::draw_sync_policy(Frame &f) {
     if (f.fits(status)) {
       const std::string_view sync_status =
           !sync_policy.authored
-              ? std::string_view{"DEFAULT - EDIT TO SAVE"}
+              ? std::string_view{"Default - edit to save"}
               : (sync_policy.requires_physical_sync()
-                     ? std::string_view{"SAVED - VERIFIED IN OUTPUT MONITOR"}
-                     : std::string_view{"SAVED - NO PHYSICAL TIMING CLAIM"});
+                     ? std::string_view{"Saved - verified in Output Monitor"}
+                     : std::string_view{"Saved - no physical timing claim"});
       ctx.label(status, sync_status, ctx.theme().text_muted);
     }
 

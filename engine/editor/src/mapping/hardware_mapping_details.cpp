@@ -95,7 +95,7 @@ void HardwareMappingPanel::draw_details(Frame &f) {
       gui::Rect edge = details;
       ctx.panel(gui::cut_left(edge, 1.0F), ctx.theme().divider);
       gui::Rect heading = gui::inset(details, gui::Padding{10.0F, 3.0F, 10.0F, 0.0F});
-      ctx.label(gui::cut_top(heading, 22.0F), "DEVICE DETAILS",
+      ctx.label(gui::cut_top(heading, 22.0F), "Device details",
                 ctx.theme().text_muted);
     }
 
@@ -176,14 +176,14 @@ void HardwareMappingPanel::draw_device_details(
   if (render_server && details_address_.empty() &&
       ctx.focus() != address_id) {
     ctx.label(gui::inset(address_bounds, 6.0F, 0.0F),
-              "LOCAL (127.0.0.1)", ctx.theme().text_muted);
+              "Local (127.0.0.1)", ctx.theme().text_muted);
   }
   if (processor && details_address_.empty() &&
       ctx.focus() != address_id) {
     ctx.label(gui::inset(address_bounds, 6.0F, 0.0F),
               selected_device->protocol ==
                       topology::HardwareProcessorProtocol::Generic
-                  ? "OPTIONAL"
+                  ? "Optional"
                   : "E.G. 192.168.0.40",
               ctx.theme().text_muted);
   }
@@ -196,7 +196,7 @@ void HardwareMappingPanel::draw_device_details(
     ctx.push_clip(target_bounds);
     ctx.label(gui::inset(target_bounds, 6.0F, 0.0F),
               target.has_value() ? std::string_view{*target}
-                                 : std::string_view{"UNAVAILABLE"},
+                                 : std::string_view{"Unavailable"},
               target.has_value() ? ctx.theme().text_muted
                                  : ctx.theme().warning);
     ctx.pop_clip();
@@ -340,7 +340,7 @@ bool HardwareMappingPanel::draw_server_outputs(
     }
     return nullptr;
   };
-  ctx.label(rows.line(19.0F, 1.0F), "OUTPUT DEPLOYMENT",
+  ctx.label(rows.line(19.0F, 1.0F), "Output deployment",
             ctx.theme().text_muted);
   for (const topology::HardwareOutputBinding *binding : bindings) {
     const topology::HardwareVideoOutput *const observed =
@@ -357,10 +357,10 @@ bool HardwareMappingPanel::draw_server_outputs(
              std::max(observed->refresh_denominator, core::u32{1U}),
              binding->refresh_numerator, binding->refresh_denominator));
     const std::string label =
-        "PORT " + std::to_string(binding->logical_port) +
-        "  FEED " + std::to_string(binding->feed_index) +
-        (!current ? "  MISSING"
-                  : (mode_matches ? "  READY" : "  MODE MISMATCH"));
+        "Port " + std::to_string(binding->logical_port) +
+        "  feed " + std::to_string(binding->feed_index) +
+        (!current ? "  missing"
+                  : (mode_matches ? "  ready" : "  mode mismatch"));
     const gui::Rect row = rows.line(22.0F, 2.0F);
     if (ctx.button(gui::ui_id(id_, "hardware.binding.select",
                        binding->node.value()),
@@ -372,7 +372,7 @@ bool HardwareMappingPanel::draw_server_outputs(
   if (deployment_runtime == nullptr ||
       !runtime_inventory_is_usable(deployment_runtime)) {
     const gui::Rect listener = rows.line(19.0F, 3.0F);
-    ctx.label(listener, "LISTENER NOT RUNNING", ctx.theme().warning);
+    ctx.label(listener, "Listener not running", ctx.theme().warning);
     ctx.tooltip(listener,
                 "Start the listener on the render machine, then wire Video Out "
                 "to create an output");
@@ -429,8 +429,8 @@ bool HardwareMappingPanel::draw_server_outputs(
     }
     const auto precision_field = rows.labelled_bounds("Precision");
     if (ctx.button(gui::ui_id(id_, "hardware.binding.precision", selected_binding->node.value()),
-        precision_field, selected_binding->output_bit_depth == 10U ? "10-BIT RGB"
-          : selected_binding->output_bit_depth == 16U ? "16-FLOAT LINEAR" : "8-BIT RGB")) {
+        precision_field, selected_binding->output_bit_depth == 10U ? "10-bit RGB"
+          : selected_binding->output_bit_depth == 16U ? "16-float linear" : "8-bit RGB")) {
       changed_binding.output_bit_depth = selected_binding->output_bit_depth == 8U ? 10U
           : selected_binding->output_bit_depth == 10U ? 16U : 8U;
       frame.output_binding_edit = HardwareOutputBindingEdit{changed_binding};
@@ -470,7 +470,7 @@ bool HardwareMappingPanel::draw_server_outputs(
       const gui::Rect repair = rows.line(22.0F, 3.0F);
       if (ctx.button(gui::ui_id(id_, "hardware.binding.repair",
                          selected_binding->node.value()),
-                     repair, "REPAIR WITH NEXT ACTIVE OUTPUT")) {
+                     repair, "Repair with next active output")) {
         changed_binding.target = replacement->target;
         changed_binding.width = replacement->width;
         changed_binding.height = replacement->height;
@@ -522,7 +522,7 @@ void HardwareMappingPanel::draw_server_status(
   const topology::HardwareRuntimeSnapshot &runtime = f.runtime;
   rows.form.space(3.0F);
   ctx.panel(rows.line(1.0F, 4.0F), ctx.theme().divider);
-  ctx.label(rows.line(19.0F, 1.0F), "LIVE SYSTEM", ctx.theme().text_muted);
+  ctx.label(rows.line(19.0F, 1.0F), "Live system", ctx.theme().text_muted);
 
   const auto live_row = [&](std::string_view label,
                             std::string_view value, gui::UiColor color) {
@@ -542,9 +542,9 @@ void HardwareMappingPanel::draw_server_status(
       live_presentation.runtime;
   if (live == nullptr) {
     static_cast<void>(
-        live_row("Status", "UNMONITORED", ctx.theme().text_muted));
+        live_row("Status", "Unmonitored", ctx.theme().text_muted));
     static_cast<void>(
-        live_row("Outputs", "OUTPUTS UNKNOWN", ctx.theme().text_muted));
+        live_row("Outputs", "Outputs unknown", ctx.theme().text_muted));
     static_cast<void>(live_row("Info", "No authenticated telemetry",
                                ctx.theme().text_muted));
   } else {
@@ -583,9 +583,9 @@ void HardwareMappingPanel::draw_server_status(
             " | " + capacity_text(adapter.dedicated_video_memory_bytes);
       }
       if (adapter.software) {
-        gpu += " | SOFTWARE";
+        gpu += " | software";
       } else if (adapter.remote) {
-        gpu += " | REMOTE";
+        gpu += " | remote";
       }
       if (!live_row(index == 0U ? "GPU" : "", gpu,
                     adapter.software ? ctx.theme().warning
@@ -644,7 +644,7 @@ void HardwareMappingPanel::draw_processor_monitor(
   HardwareMappingFrame &frame = f.result;
   rows.form.space(3.0F);
   ctx.panel(rows.line(1.0F, 4.0F), ctx.theme().divider);
-  ctx.label(rows.line(19.0F, 1.0F), "PROCESSOR", ctx.theme().text_muted);
+  ctx.label(rows.line(19.0F, 1.0F), "Processor", ctx.theme().text_muted);
   const auto room = [&](float height) {
     return rows.form.cursor() + height <= details.bottom() - 5.0F;
   };
@@ -762,7 +762,7 @@ void HardwareMappingPanel::draw_processor_monitor(
       continue;
     }
     const std::string label =
-        "SET IN " + std::to_string(check.input) + " EDID TO " +
+        "Set in " + std::to_string(check.input) + " EDID to " +
         topology::format_video_mode(check.width, check.height,
                                     check.refresh_millihertz);
     const gui::Rect button = rows.line(22.0F, 3.0F);
@@ -786,7 +786,7 @@ void HardwareMappingPanel::draw_cable_details(Frame &f,
   const topology::HardwareLink *const link = map.link(selection_.node);
   gui::Rect lines =
       gui::inset(details, gui::Padding{10.0F, 34.0F, 10.0F, 0.0F});
-  ctx.label(gui::cut_top(lines, 22.0F), "CABLE", ctx.theme().text);
+  ctx.label(gui::cut_top(lines, 22.0F), "Cable", ctx.theme().text);
   static_cast<void>(gui::cut_top(lines, 3.0F));
   if (link != nullptr) {
     const auto end_text = [&](const topology::HardwareEndpoint &end) {
@@ -853,7 +853,7 @@ void HardwareMappingPanel::draw_cable_details(Frame &f,
           static_cast<void>(gui::cut_top(lines, 4.0F));
           const gui::Rect button = gui::cut_top(lines, 22.0F);
           if (ctx.button(gui::ui_id(id_, "hardware.link.edid", link->node.value()),
-                         button, "MATCH PROCESSOR EDID")) {
+                         button, "Match processor EDID")) {
             frame.processor_edid = HardwareProcessorEdidRequest{
                 check->processor, check->input, check->width,
                 check->height, check->refresh_millihertz};

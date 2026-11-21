@@ -28,13 +28,13 @@ void EditorShell::Frame::draw_cues_panel(const gui::Rect &bounds) {
 
 void EditorShell::Frame::draw_automation_panel(const gui::Rect &bounds) {
   constexpr std::array<std::string_view, 1U> rows{"No automation lanes"};
-  draw_placeholder(bounds, "AUTOMATION LANES", rows);
+  draw_placeholder(bounds, "Automation lanes", rows);
   return;
 }
 
 void EditorShell::Frame::draw_macros_panel(const gui::Rect &bounds) {
   constexpr std::array<std::string_view, 1U> rows{"No macros configured"};
-  draw_placeholder(bounds, "SHOW MACROS", rows);
+  draw_placeholder(bounds, "Show macros", rows);
   return;
 }
 

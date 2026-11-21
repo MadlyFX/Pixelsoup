@@ -51,7 +51,7 @@ void TimelinePanel::draw_key_tools(Pass &p) {
 
     gui::Rect tools = rows.control();
     if (ctx.button(gui::ui_id(id_, "key selection shape"), gui::cut_left(tools, 53.0F),
-                   keys_.lasso_mode ? "LASSO" : "BOX")) {
+                   keys_.lasso_mode ? "Lasso" : "Box")) {
       keys_.lasso_mode = !keys_.lasso_mode;
       keys_.marquee_tracking = false;
       keys_.marquee_active = false;
@@ -62,7 +62,7 @@ void TimelinePanel::draw_key_tools(Pass &p) {
     const gui::Rect fit_selected = gui::cut_left(tools, 59.0F);
     static_cast<void>(gui::cut_left(tools, 3.0F));
     if (!keys.empty()) {
-      if (ctx.button(gui::ui_id(id_, "fit selected keys"), fit_selected, "FIT SEL")) {
+      if (ctx.button(gui::ui_id(id_, "fit selected keys"), fit_selected, "Fit sel")) {
         core::i64 selected_first = keys.front().frame;
         core::i64 selected_last = keys.front().frame;
         for (const TimelineKeyAddress &key : keys) {
@@ -107,13 +107,13 @@ void TimelinePanel::draw_key_tools(Pass &p) {
         }
       }
     } else {
-      disabled_button(fit_selected, "FIT SEL");
+      disabled_button(fit_selected, "Fit sel");
     }
     // Zooming and panning either axis is a wheel gesture over the graph, so
     // there are no stepper buttons here for it. What is left is the one thing
     // the wheel cannot do: put the whole animation back on screen.
     if (ctx.button(gui::ui_id(id_, "fit curves"), gui::cut_left(tools, 74.0F),
-                   "FIT ALL")) {
+                   "Fit all")) {
       const double span =
           std::max(static_cast<double>(last_i) - static_cast<double>(first_i),
                    1.0);
@@ -145,7 +145,7 @@ void TimelinePanel::draw_key_tools(Pass &p) {
       const gui::Rect visibility = gui::cut_left(channel_row, 50.0F);
       static_cast<void>(gui::cut_left(channel_row, 4.0F));
       if (ctx.button(gui::ui_id(id_, "active channel visibility"), visibility,
-                     hidden ? "SHOW" : "HIDE")) {
+                     hidden ? "Show" : "Hide")) {
         if (hidden) {
           graph_->set_visible(*graph_->active(), true);
         } else {
@@ -189,10 +189,10 @@ void TimelinePanel::draw_key_tools(Pass &p) {
               graph_->active()->parameter});
         }
       } else {
-        ctx.label(channel_row, "NO VALUE", ctx.theme().text_muted);
+        ctx.label(channel_row, "No value", ctx.theme().text_muted);
       }
     } else {
-      ctx.label(channel_row, "NO KEY SELECTED", ctx.theme().text_muted);
+      ctx.label(channel_row, "No key selected", ctx.theme().text_muted);
       ctx.tooltip(channel_row, "Select a key to edit its value at the playhead");
     }
 
@@ -202,11 +202,11 @@ void TimelinePanel::draw_key_tools(Pass &p) {
     static_cast<void>(gui::cut_left(scale_row, 7.0F));
     if (!keys.empty()) {
       if (ctx.button(gui::ui_id(id_, "toggle key scale"), scale_button,
-                     key_tools_.scale_open ? "SCALE*" : "SCALE")) {
+                     key_tools_.scale_open ? "Scale*" : "Scale")) {
         key_tools_.scale_open = !key_tools_.scale_open;
       }
     } else {
-      disabled_button(scale_button, "SCALE");
+      disabled_button(scale_button, "Scale");
       key_tools_.scale_open = false;
     }
     std::array<char, 64U> selection_label{};
@@ -224,10 +224,10 @@ void TimelinePanel::draw_key_tools(Pass &p) {
       constexpr std::array<std::pair<scene::KeyTimeAnchor, std::string_view>,
                            4U>
           anchors{{
-              {scene::KeyTimeAnchor::FirstSelected, "FIRST"},
-              {scene::KeyTimeAnchor::LastSelected, "LAST"},
-              {scene::KeyTimeAnchor::Playhead, "PLAYHEAD"},
-              {scene::KeyTimeAnchor::User, "USER"},
+              {scene::KeyTimeAnchor::FirstSelected, "First"},
+              {scene::KeyTimeAnchor::LastSelected, "Last"},
+              {scene::KeyTimeAnchor::Playhead, "Playhead"},
+              {scene::KeyTimeAnchor::User, "User"},
           }};
       for (std::size_t index = 0U; index < anchors.size(); ++index) {
         const gui::Rect anchor_bounds =
@@ -260,7 +260,7 @@ void TimelinePanel::draw_key_tools(Pass &p) {
                                        gui::cut_left(rational, 62.0F),
                                        key_tools_.scale_denominator));
       static_cast<void>(gui::cut_left(rational, 6.0F));
-      ctx.label(gui::cut_left(rational, 43.0F), "MARK", ctx.theme().text_muted);
+      ctx.label(gui::cut_left(rational, 43.0F), "Mark", ctx.theme().text_muted);
       static_cast<void>(ctx.text_field(scale_user_anchor_id, rational,
                                        key_tools_.scale_user_anchor));
 
@@ -320,13 +320,13 @@ void TimelinePanel::draw_key_tools(Pass &p) {
                     ? ctx.theme().warning
                     : ctx.theme().text_muted);
       if (apply_ready) {
-        if (ctx.button(gui::ui_id(id_, "apply key scale"), apply_bounds, "APPLY")) {
+        if (ctx.button(gui::ui_id(id_, "apply key scale"), apply_bounds, "Apply")) {
           frame.key_batch = TimelineKeyBatchEdit{TimelineKeyBatchAction::Scale,
                                                  keys, 0, scale};
           key_tools_.scale_open = false;
         }
       } else {
-        disabled_button(apply_bounds, "APPLY");
+        disabled_button(apply_bounds, "Apply");
       }
     }
   }

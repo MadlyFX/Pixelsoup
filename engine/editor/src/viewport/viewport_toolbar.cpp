@@ -118,7 +118,7 @@ bool toolbar_menu(gui::UiContext& ctx, gui::UiId id, const gui::Rect& bounds,
     const gui::Interaction it = ctx.grab(id, bounds);
     ctx.cursor_for(it, gui::Cursor::Hand);
     if (overlay) {
-        ctx.panel(bounds, gui::UiColor{0.035F, 0.040F, 0.052F, 0.80F});
+        ctx.panel(bounds, theme.overlay);
     }
     if (it.held && !it.released) {
         ctx.panel(bounds, theme.widget_active);

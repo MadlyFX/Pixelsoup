@@ -104,13 +104,13 @@ struct CompositorPaletteItem final {
 };
 
 inline constexpr std::array<std::string_view, 7U> compositor_category_names{{
-    "INPUTS",
-    "COLOR",
-    "KEYING",
-    "BLUR",
-    "TEXTURE",
-    "SPATIAL / 3D",
-    "COMBINE & OUTPUT",
+    "Inputs",
+    "Color",
+    "Keying",
+    "Blur",
+    "Texture",
+    "Spatial / 3D",
+    "Combine & output",
 }};
 
 inline constexpr std::array<CompositorPaletteItem, 22U> compositor_palette_items{{
@@ -161,12 +161,12 @@ inline constexpr std::array<CompositorPaletteItem, 22U> compositor_palette_items
 
 // In compositor::MergeBlendMode order.
 inline constexpr std::array<std::string_view, compositor::merge_blend_mode_count>
-    merge_blend_labels{{"NORMAL", "ADD", "MULTIPLY", "SCREEN", "SUBTRACT",
-                        "OVERLAY", "LIGHTEN", "DARKEN", "DIFFERENCE"}};
+    merge_blend_labels{{"Normal", "Add", "Multiply", "Screen", "Subtract",
+                        "Overlay", "Lighten", "Darken", "Difference"}};
 
 // In compositor::BackgroundMode order.
 inline constexpr std::array<std::string_view, 3U> background_mode_labels{
-    {"SOLID", "LINEAR GRADIENT", "RADIAL GRADIENT"}};
+    {"Solid", "Linear gradient", "Radial gradient"}};
 
 [[nodiscard]] constexpr std::size_t
 category_index(CompositorNodeCategory category) noexcept {
@@ -201,7 +201,7 @@ struct CompositorPortVisual final {
 
 [[nodiscard]] constexpr std::string_view comment_color_name(core::u8 index) noexcept {
   constexpr std::array<std::string_view, compositor::comment_color_count> names{
-      {"SLATE", "BLUE", "TEAL", "GREEN", "VIOLET", "ROSE"}};
+      {"slate", "blue", "teal", "green", "violet", "rose"}};
   return names[index < names.size() ? index : 0U];
 }
 
@@ -463,7 +463,7 @@ enum class ContextAction : core::u8 {
   Rename, Duplicate, Copy, Delete,
   AlignLeft, AlignRight, AlignTop, AlignBottom,
   DistributeHorizontal, DistributeVertical,
-  Straighten, Arrange, CommentSelection, Collapse, Bypass,
+  Straighten, Arrange, CommentSelection, Collapse, Expand, Bypass,
   AddPoint, Disconnect, Colour, MoveEarlier, MoveLater,
 };
 

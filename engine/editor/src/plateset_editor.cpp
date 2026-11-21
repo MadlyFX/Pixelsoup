@@ -185,7 +185,7 @@ PlatesetEditorFrame PlatesetEditor::draw(gui::UiContext &ctx,
     ctx.rounded_outline(car, alpha(theme.accent, 0.35F), car_w * 0.28F);
     const gui::Rect windscreen{car.x + car_w * 0.16F, car.y + car_h * 0.16F,
                                car_w * 0.68F, car_h * 0.14F};
-    ctx.rounded(windscreen, alpha(theme.accent, 0.2F), 3.0F);
+    ctx.rounded(windscreen, alpha(theme.accent, 0.2F), theme.radius_small);
   }
 
   // A take's plates usually share a long name and differ only in their
@@ -339,7 +339,7 @@ PlatesetEditorFrame PlatesetEditor::draw(gui::UiContext &ctx,
         const core::i64 shown = editing ? offset_value_ : assignment.offset;
         double out = static_cast<double>(shown);
         if (offset_field_.draw(ctx, gui::ui_id(id_, "offset", index), offset_row,
-                               "SYNC", static_cast<double>(shown), 0.25, out,
+                               "Sync", static_cast<double>(shown), 0.25, out,
                                0)) {
           offset_slot_ = slot;
           offset_value_ = std::max<core::i64>(
@@ -395,7 +395,7 @@ PlatesetEditorFrame PlatesetEditor::draw(gui::UiContext &ctx,
     ctx.label(line(18.0F), text, theme.text_muted);
   };
 
-  heading("READINESS");
+  heading("Readiness");
   if (readiness.ready() &&
       std::none_of(readiness.issues.begin(), readiness.issues.end(),
                    [](const assets::PlatesetIssue &issue) {
@@ -430,16 +430,16 @@ PlatesetEditorFrame PlatesetEditor::draw(gui::UiContext &ctx,
   // Decode load against the measured budget: a bar that reads at a glance
   // and an action that brings it in.
   if (readiness.decode_pixels_per_second > 0U) {
-    heading("DECODE");
+    heading("Decode");
     const gui::Rect bar = gui::inset(line(10.0F), 0.0F, 2.0F);
-    ctx.rounded(bar, theme.track, 3.0F);
+    ctx.rounded(bar, theme.track, bar.height * 0.5F);
     const double ratio =
         static_cast<double>(readiness.decode_pixels_per_second) /
         static_cast<double>(std::max<core::u64>(readiness.decode_budget, 1U));
     const bool over = ratio > 1.0;
     gui::Rect fill = bar;
     fill.width = bar.width * static_cast<float>(std::min(ratio, 1.0));
-    ctx.rounded(fill, over ? theme.caution : theme.good, 3.0F);
+    ctx.rounded(fill, over ? theme.caution : theme.good, bar.height * 0.5F);
     ctx.label(line(18.0F),
               megapixels_text(readiness.decode_pixels_per_second) + " of " +
                   megapixels_text(readiness.decode_budget),
@@ -483,7 +483,7 @@ PlatesetEditorFrame PlatesetEditor::draw(gui::UiContext &ctx,
   }
 
   // Sync: by the plates' own timecode, or by analysing their motion.
-  heading("SYNC");
+  heading("Sync");
   {
     gui::Rect row = line(26.0F);
     const gui::Rect timecode =
@@ -522,7 +522,7 @@ PlatesetEditorFrame PlatesetEditor::draw(gui::UiContext &ctx,
       frame.analyse = PlatesetAnalysisPathway::Sync;
     }
   }
-  heading("MOMENTS");
+  heading("Moments");
   {
     const bool running =
         input.analysis != nullptr &&
@@ -559,14 +559,14 @@ PlatesetEditorFrame PlatesetEditor::draw(gui::UiContext &ctx,
   if (input.analysis != nullptr &&
       input.analysis->state != PlatesetAnalysisState::Idle) {
     const PlatesetAnalysisView &analysis = *input.analysis;
-    heading("MOTION ANALYSIS");
+    heading("Motion analysis");
     if (analysis.state == PlatesetAnalysisState::Queued ||
         analysis.state == PlatesetAnalysisState::Running) {
       const gui::Rect bar = gui::inset(line(10.0F), 0.0F, 2.0F);
-      ctx.rounded(bar, theme.track, 3.0F);
+      ctx.rounded(bar, theme.track, bar.height * 0.5F);
       gui::Rect fill = bar;
       fill.width = bar.width * std::clamp(analysis.progress, 0.0F, 1.0F);
-      ctx.rounded(fill, theme.accent, 3.0F);
+      ctx.rounded(fill, theme.accent, bar.height * 0.5F);
       ctx.label(line(18.0F), analysis.detail, theme.text_muted);
     } else if (analysis.state == PlatesetAnalysisState::Failed) {
       ctx.label(line(18.0F), analysis.detail, theme.warning);
@@ -696,7 +696,7 @@ PlatesetEditorFrame PlatesetEditor::draw(gui::UiContext &ctx,
         const gui::Interaction interaction =
             ctx.grab(gui::ui_id(id_, "analysis.event", index), event_row);
         if (interaction.hovered) {
-          ctx.rounded(event_row, theme.widget_hover, 3.0F);
+          ctx.rounded(event_row, theme.widget_hover, theme.radius_small);
         }
         draw_status_dot(ctx, event_row.x + 6.0F,
                         event_row.y + event_row.height * 0.5F,

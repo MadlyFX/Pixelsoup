@@ -245,7 +245,7 @@ RowList build_rows(RowsState &state, const RowsInput &input,
     }
     const bool transformable = animatable(element);
     rows.push_back(Row{Row::Kind::Layer, element.node, 0U, 0U, name,
-                       element_kind_color(element), element.kind, base_indent,
+                       element_kind_color(theme, element), element.kind, base_indent,
                        transformable || hierarchy});
     rows.back().locked = element.locked;
     rows.back().element_visible = element.visible;

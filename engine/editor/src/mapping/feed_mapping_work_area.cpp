@@ -70,14 +70,14 @@ void FeedMappingPanel::draw_work_area(Frame &f) {
       fitted.width > 0.0F && fitted.height > 0.0F) {
     const float scale_factor =
         fitted.width / static_cast<float>(mapping_canvas.width);
-    ctx.panel(fitted, gui::UiColor{0.012F, 0.016F, 0.025F, 1.0F});
+    ctx.panel(fitted, ctx.theme().feed_canvas);
     for (const FeedWindowLayout &window : windows) {
       const scene::CanvasRect window_rect{window.offset_x, 0U,
                                           window.raster.width,
                                           window.raster.height};
       const gui::Rect screen =
           feed_map_screen_rect(fitted, mapping_canvas, window_rect);
-      ctx.panel(screen, gui::UiColor{0.018F, 0.023F, 0.034F, 1.0F});
+      ctx.panel(screen, ctx.theme().feed_window);
       for (core::u32 division = 1U; division < 4U; ++division) {
         const float fraction = static_cast<float>(division) / 4.0F;
         ctx.draw_list().add_line(
@@ -256,7 +256,7 @@ void FeedMappingPanel::draw_work_area(Frame &f) {
       }
     } else if (uv_mesh_domain) {
       gui::Rect foot = gui::inset(fitted, gui::Padding{8.0F, 0.0F, 8.0F, 6.0F});
-      ctx.label(gui::cut_bottom(foot, 18.0F), "UV MESH PREVIEW UNAVAILABLE",
+      ctx.label(gui::cut_bottom(foot, 18.0F), "UV mesh preview unavailable",
                 ctx.theme().warning);
     }
   }
@@ -265,13 +265,13 @@ void FeedMappingPanel::draw_work_area(Frame &f) {
     gui::Rect message =
         gui::inset(work, gui::Padding{18.0F, 36.0F, 18.0F, 0.0F});
     const gui::Rect empty = gui::cut_top(message, 22.0F);
-    ctx.label(empty, "NO OUTPUT VIEWPORTS CONFIGURED", ctx.theme().text_muted);
+    ctx.label(empty, "No output viewports configured", ctx.theme().text_muted);
     ctx.tooltip(empty, "Add a viewport inside an application window to begin");
   } else {
     std::array<char, 72U> canvas_text{};
     const int length = std::snprintf(
         canvas_text.data(), canvas_text.size(),
-        "OUTPUT WINDOWS  %u x %u",
+        "Output windows  %u x %u",
         mapping_canvas.width, mapping_canvas.height);
     gui::Rect heading = gui::inset(work, gui::Padding{12.0F, 5.0F, 12.0F, 0.0F});
     const gui::Rect heading_line = gui::cut_top(heading, 18.0F);
@@ -318,7 +318,7 @@ void FeedMappingPanel::draw_rectangle_controls(Frame &f) {
       // authored somewhere else in the panel.
       std::array<char, 40U> bound{};
       const int bound_length =
-          std::snprintf(bound.data(), bound.size(), "  |  WITHIN %u x %u",
+          std::snprintf(bound.data(), bound.size(), "  |  within %u x %u",
                         extent.width, extent.height);
       ctx.label(gui::Rect{rectangle_controls.x, y,
                           rectangle_controls.width, 17.0F},
@@ -365,7 +365,7 @@ void FeedMappingPanel::draw_rectangle_controls(Frame &f) {
       return changed ? std::optional{edited} : std::nullopt;
     };
     const auto viewport = draw_rectangle(
-        "OUTPUT WINDOW  /  DESTINATION PIXELS", "feed.viewport",
+        "Output window  /  destination pixels", "feed.viewport",
         selected_map->viewport,
         feed_window_raster(selected_map->node_index, canvas, hardware),
         rectangle_controls.y);
@@ -373,11 +373,11 @@ void FeedMappingPanel::draw_rectangle_controls(Frame &f) {
     if (uv_mesh_domain) {
       ctx.label(gui::Rect{rectangle_controls.x, rectangle_controls.y + 39.0F,
                          rectangle_controls.width, 20.0F},
-                "UV MESH USES THE FULL SURFACE RASTER", ctx.theme().text_muted);
+                "UV mesh uses the full surface raster", ctx.theme().text_muted);
     } else {
       const auto source = draw_rectangle(
           selected_map->projection == output::FeedProjection::PlanarSurface
-              ? "LED SURFACE  /  SOURCE PIXELS" : "CANVAS  /  SOURCE PIXELS",
+              ? "LED surface  /  source pixels" : "Canvas  /  source pixels",
           "feed.source", selected_map->source,
           mapping_surface != nullptr ? mapping_surface->geometry.raster : canvas,
           rectangle_controls.y + 39.0F);
@@ -460,7 +460,7 @@ void FeedMappingPanel::resolve_surface_drop(Frame &f) {
       gui::Rect edge = ghost;
       ctx.panel(gui::cut_left(edge, 3.0F), ctx.theme().accent);
       ctx.label(gui::inset(ghost, gui::Padding{9.0F, 0.0F, 3.0F, 0.0F}),
-                dragged->name.empty() ? std::string_view{"UNTITLED SURFACE"}
+                dragged->name.empty() ? std::string_view{"Untitled surface"}
                                       : std::string_view{dragged->name},
                 ctx.theme().text);
     }

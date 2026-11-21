@@ -122,11 +122,11 @@ std::string_view output_node_connection_label(
     const OutputMonitorState::Node &node) noexcept {
   using Connection = OutputMonitorState::Node::Connection;
   switch (node.connection) {
-  case Connection::Live: return "LIVE";
-  case Connection::CatchingUp: return "CATCHING UP";
-  case Connection::Disconnected: return "CONNECTING";
+  case Connection::Live: return "Live";
+  case Connection::CatchingUp: return "Catching up";
+  case Connection::Disconnected: return "Connecting";
   }
-  return "CONNECTING";
+  return "Connecting";
 }
 
 std::string_view output_node_deployment_label(
@@ -137,25 +137,25 @@ std::string_view output_node_deployment_label(
   case OutputStatus::Deployed:
     return {};
   case OutputStatus::InventoryUnavailable:
-    return "NO DISPLAY INVENTORY ON THAT MACHINE";
+    return "No display inventory on that machine";
   case OutputStatus::InvalidMode:
-    return "SAVED OUTPUT MODE IS OUT OF RANGE";
+    return "Saved output mode is out of range";
   case OutputStatus::DisplayMissing:
-    return "BOUND DISPLAY IS NOT CONNECTED";
+    return "Bound display is not connected";
   case OutputStatus::DisplayInactive:
-    return "BOUND DISPLAY IS CONNECTED BUT SWITCHED OFF";
+    return "Bound display is connected but switched off";
   case OutputStatus::DisplayDuplicated:
-    return "TWO DISPLAYS CLAIM THE SAME BINDING";
+    return "Two displays claim the same binding";
   case OutputStatus::DisplayMirrored:
-    return "BOUND DISPLAY MIRRORS ANOTHER - EXTEND THE DESKTOP";
+    return "Bound display mirrors another - extend the desktop";
   case OutputStatus::DuplicateRenderServer:
-    return "TWO RENDER SERVERS CLAIM THIS NODE INDEX";
+    return "Two render servers claim this node index";
   case OutputStatus::PresenterRefused:
-    return "DISPLAY DOES NOT OFFER THE SAVED MODE";
+    return "Display does not offer the saved mode";
   case OutputStatus::NoBoundDisplay:
-    return "NO DISPLAY IS BOUND TO THIS RENDER SERVER";
+    return "No display is bound to this render server";
   }
-  return "OUTPUT NOT DEPLOYED";
+  return "Output not deployed";
 }
 
 std::string output_node_failure_text(const OutputMonitorState::Node &node) {
@@ -197,21 +197,21 @@ std::string output_node_content_label(const OutputMonitorState::Node &node) {
   case ContentStatus::NotRequired:
     return {};
   case ContentStatus::Checking:
-    return "ASSETS CHECKING";
+    return "Assets checking";
   case ContentStatus::Ready:
-    return std::string{"ASSETS "} + std::to_string(node.assets_ready) + '/' +
-           std::to_string(node.assets_required) + " READY";
+    return std::string{"Assets "} + std::to_string(node.assets_ready) + '/' +
+           std::to_string(node.assets_required) + " ready";
   case ContentStatus::Missing:
-    return std::string{"ASSETS MISSING "} +
-           std::to_string(node.assets_missing) + " / STALE " +
+    return std::string{"Assets missing "} +
+           std::to_string(node.assets_missing) + " / stale " +
            std::to_string(node.assets_mismatched);
   case ContentStatus::Error:
     return node.assets_verification_failed == 0U
-               ? std::string{"ASSET CHECK ERROR"}
-               : std::string{"ASSET VERIFY FAILED "} +
+               ? std::string{"Asset check error"}
+               : std::string{"Asset verify failed "} +
                      std::to_string(node.assets_verification_failed);
   }
-  return "ASSET CHECK ERROR";
+  return "Asset check error";
 }
 
 OutputMonitorFrame OutputMonitorPanel::draw(gui::UiContext &ctx,
@@ -233,35 +233,35 @@ OutputMonitorFrame OutputMonitorPanel::draw(gui::UiContext &ctx,
   const auto status_label = [](NodeStatus status) -> std::string_view {
     switch (status) {
     case NodeStatus::Disabled:
-      return "CONTROL OFF";
+      return "Control off";
     case NodeStatus::InvalidConfiguration:
-      return "CONFIG ERROR";
+      return "Config error";
     case NodeStatus::DuplicateNodeIndex:
-      return "DUPLICATE INDEX";
+      return "Duplicate index";
     case NodeStatus::Probing:
-      return "CHECKING";
+      return "Checking";
     case NodeStatus::Stopped:
-      return "STOPPED";
+      return "Stopped";
     case NodeStatus::Starting:
-      return "STARTING";
+      return "Starting";
     case NodeStatus::Running:
-      return "LIVE";
+      return "Live";
     case NodeStatus::Stopping:
-      return "STOPPING";
+      return "Stopping";
     case NodeStatus::Faulted:
-      return "FAULTED";
+      return "Faulted";
     case NodeStatus::Unreachable:
-      return "OFFLINE";
+      return "Offline";
     case NodeStatus::AuthenticationFailed:
-      return "AUTH ERROR";
+      return "Auth error";
     case NodeStatus::ProtocolError:
-      return "PROTOCOL ERROR";
+      return "Protocol error";
     case NodeStatus::ConfigurationMismatch:
-      return "NODE MISMATCH";
+      return "Node mismatch";
     case NodeStatus::Busy:
-      return "BUSY";
+      return "Busy";
     }
-    return "UNKNOWN";
+    return "Unknown";
   };
   const auto status_color = [&](NodeStatus status) {
     switch (status) {
@@ -289,31 +289,31 @@ OutputMonitorFrame OutputMonitorPanel::draw(gui::UiContext &ctx,
   const auto sync_label = [](NodeSync status) -> std::string_view {
     switch (status) {
     case NodeSync::Unsynced:
-      return "UNSYNCED";
+      return "Unsynced";
     case NodeSync::Unverified:
-      return "UNVERIFIED";
+      return "Unverified";
     case NodeSync::SyncDeviceMissing:
-      return "NO SYNC DEVICE";
+      return "No sync device";
     case NodeSync::ReferenceLost:
-      return "REF LOST";
+      return "Ref lost";
     case NodeSync::ReferenceNotInUse:
-      return "REF UNUSED";
+      return "Ref unused";
     case NodeSync::Unlocked:
-      return "UNLOCKED";
+      return "Unlocked";
     case NodeSync::BarrierIncomplete:
-      return "BARRIER PARTIAL";
+      return "Barrier partial";
     case NodeSync::BarrierLost:
-      return "BARRIER LOST";
+      return "Barrier lost";
     case NodeSync::ShowClockReferenceUnavailable:
-      return "CLOCK REF N/A";
+      return "Clock ref N/A";
     case NodeSync::ShowClockReferenceLost:
-      return "CLOCK REF LOST";
+      return "Clock ref lost";
     case NodeSync::Simulated:
-      return "SIMULATED";
+      return "Simulated";
     case NodeSync::Locked:
-      return "LOCKED";
+      return "Locked";
     }
-    return "UNVERIFIED";
+    return "Unverified";
   };
   const auto sync_color = [&](NodeSync status) {
     switch (status) {
@@ -355,15 +355,15 @@ OutputMonitorFrame OutputMonitorPanel::draw(gui::UiContext &ctx,
     case ContentStatus::NotRequired:
       return std::string{};
     case ContentStatus::Checking:
-      return std::string{"CHECKING"};
+      return std::string{"Checking"};
     case ContentStatus::Ready:
       return std::to_string(node.assets_ready) + "/" +
              std::to_string(node.assets_required);
     case ContentStatus::Missing:
-      return "MISSING " +
+      return "Missing " +
              std::to_string(node.assets_missing + node.assets_mismatched);
     case ContentStatus::Error:
-      return std::string{"VERIFY FAILED"};
+      return std::string{"Verify failed"};
     }
     return std::string{};
   };
@@ -640,12 +640,12 @@ OutputMonitorFrame OutputMonitorPanel::draw(gui::UiContext &ctx,
       ctx.label(gui::cell(column, header), text, theme.text_muted);
     }
   };
-  heading(true, name_column, "OUTPUT");
-  heading(show_resolution, resolution_column, "RESOLUTION");
+  heading(true, name_column, "Output");
+  heading(show_resolution, resolution_column, "Resolution");
   heading(show_fps, fps_column, "FPS");
-  heading(show_status, status_column, "STATUS");
-  heading(show_assets, assets_column, "ASSETS");
-  heading(show_sync, sync_column, "SYNC");
+  heading(show_status, status_column, "Status");
+  heading(show_assets, assets_column, "Assets");
+  heading(show_sync, sync_column, "Sync");
 
   // ----------------------------------------------------- row geometry
   // Details open under a row when it is clicked, so the evidence an operator
@@ -1006,8 +1006,8 @@ OutputMonitorFrame OutputMonitorPanel::draw(gui::UiContext &ctx,
       status_tip += " - " + node.detail;
     }
     const auto displayed_status = output_failed
-        ? std::string_view{"OUTPUT FAILED"}
-        : frames_failing ? std::string_view{"FRAMES FAILING"}
+        ? std::string_view{"Output failed"}
+        : frames_failing ? std::string_view{"Frames failing"}
         : node.status == NodeStatus::Running
             ? output_node_connection_label(node)
             : status_label(node.status);
@@ -1406,10 +1406,10 @@ StageAssetStatus stage_asset_status(const render::RenderStats& geometry,
                                    render::DisplayLutState display) {
   using render::TextureStreamState;
   const auto failed = [](std::string detail) {
-    return StageAssetStatus{false, "STAGE ASSET LOAD FAILED", std::move(detail)};
+    return StageAssetStatus{false, "Stage asset load failed", std::move(detail)};
   };
   const auto loading = [](std::string detail) {
-    return StageAssetStatus{true, "LOADING STAGE ASSETS...", std::move(detail)};
+    return StageAssetStatus{true, "Loading stage assets...", std::move(detail)};
   };
   if (geometry.models_failed != 0U)
     return failed("A model could not load. Check its source path, then Rescan in Library.");
@@ -1471,10 +1471,10 @@ program_asset_status(core::AssetSetReadiness local, core::AssetCommit permit,
       return {};
   }
   if (!local.ready)
-    return {true, "PREPARING PROGRAM", std::string{loading_detail}, true};
+    return {true, "Preparing program", std::string{loading_detail}, true};
   if (cluster.asset_waiting_node)
     return {true,
-            "WAITING FOR OUTPUT NODE " +
+            "Waiting for output node " +
                 std::to_string(*cluster.asset_waiting_node),
             std::to_string(cluster.asset_cohort.ready_members) + "/" +
                 std::to_string(cluster.asset_cohort.members) +
@@ -1484,7 +1484,7 @@ program_asset_status(core::AssetSetReadiness local, core::AssetCommit permit,
     if (permit.control_frame >= control_frame) {
       const bool retry =
           local_visible && permit.control_frame > local.visible_commit;
-      return {true, retry ? "RETRYING OUTPUT UPDATE" : "UPDATING PROGRAM",
+      return {true, retry ? "Retrying output update" : "Updating program",
               "Assets ready. Switching in " +
                   std::to_string(permit.control_frame - control_frame) +
                   " control frames.",
@@ -1492,16 +1492,16 @@ program_asset_status(core::AssetSetReadiness local, core::AssetCommit permit,
     }
     if (local_visible && !core::asset_commit_confirmation_expired(
                              permit.control_frame, control_frame))
-      return {true, "CONFIRMING OUTPUT UPDATE",
+      return {true, "Confirming output update",
               "Program updated. Waiting for all output nodes to confirm the "
               "same update.",
               true};
-    return {true, local_visible ? "OUTPUT ACTIVATION MISSED"
-                               : "PROGRAM ACTIVATION MISSED",
+    return {true, local_visible ? "Output activation missed"
+                               : "Program activation missed",
             "Waiting for activation to be retried. Renderers that missed "
             "activation hold their last complete image."};
   }
-  return {true, "WAITING TO UPDATE PROGRAM",
+  return {true, "Waiting to update program",
           "Assets ready. Waiting for synchronized activation.", true};
 }
 

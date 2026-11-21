@@ -108,33 +108,33 @@ TexturePanelFrame TexturePanel::draw(
             emit(changed, field_id, property, &edit);
         }
     };
-    numeric_row("AMOUNT", parameters.amount, 0.005,
+    numeric_row("Amount", parameters.amount, 0.005,
                 scene::min_film_grain_amount,
                 scene::max_film_grain_amount, 3, 1U,
                 [](scene::FilmGrainParameters& value, double authored) {
                     value.amount = static_cast<float>(authored);
                 });
-    numeric_row("PIXEL SCALE", parameters.pixel_scale, 0.25,
+    numeric_row("Pixel scale", parameters.pixel_scale, 0.25,
                 scene::min_film_grain_pixel_scale,
                 scene::max_film_grain_pixel_scale, 2, 2U,
                 [](scene::FilmGrainParameters& value, double authored) {
                     value.pixel_scale = static_cast<float>(authored);
                 });
-    numeric_row("CHROMA RATIO", parameters.chroma_ratio, 0.005,
+    numeric_row("Chroma ratio", parameters.chroma_ratio, 0.005,
                 scene::min_film_grain_chroma_ratio,
                 scene::max_film_grain_chroma_ratio, 3, 3U,
                 [](scene::FilmGrainParameters& value, double authored) {
                     value.chroma_ratio = static_cast<float>(authored);
                 });
     numeric_row(
-        "SEED", static_cast<double>(parameters.seed), 1.0, 0.0,
+        "Seed", static_cast<double>(parameters.seed), 1.0, 0.0,
         static_cast<double>(std::numeric_limits<core::u32>::max()), 0, 4U,
         [](scene::FilmGrainParameters& value, double authored) {
             value.seed = static_cast<core::u32>(std::round(authored));
         });
 
     const gui::FormRow mode_row = form.row();
-    ctx.label(mode_row.label, "CHANNEL MODE", ctx.theme().text_muted);
+    ctx.label(mode_row.label, "Channel mode", ctx.theme().text_muted);
     const gui::Rect mode_button = mode_row.field;
     const gui::Interaction mode_it =
         ctx.grab(gui::ui_id(id_, 5U), mode_button);
@@ -142,7 +142,7 @@ TexturePanelFrame TexturePanel::draw(
                                            : ctx.theme().widget);
     ctx.label(mode_button,
               parameters.mode == scene::FilmGrainMode::RGB
-                  ? "RGB" : "MONOCHROME",
+                  ? "RGB" : "Monochrome",
               mode_it.hovered ? ctx.theme().accent : ctx.theme().text);
     if (mode_it.clicked) {
         scene::FilmGrainParameters changed = parameters;
@@ -156,7 +156,7 @@ TexturePanelFrame TexturePanel::draw(
     const gui::Interaction reset_it = ctx.grab(gui::ui_id(id_, 6U), reset);
     ctx.panel(reset, reset_it.hovered ? ctx.theme().widget_hover
                                       : ctx.theme().widget);
-    ctx.label(reset, "RESET FILM GRAIN",
+    ctx.label(reset, "Reset film grain",
               reset_it.hovered ? ctx.theme().warning
                                : ctx.theme().text_muted);
     if (reset_it.clicked) {

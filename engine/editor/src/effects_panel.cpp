@@ -35,29 +35,29 @@ struct EffectDescription final {
 };
 
 constexpr std::array<EffectDescription, 14U> effects{{
-    {scene::EffectKind::Brightness, "COLOR", "Brightness", "Linear exposure multiplier"},
-    {scene::EffectKind::Saturation, "COLOR", "Saturation", "Colour intensity amount"},
-    {scene::EffectKind::Levels, "COLOR", "Levels", "Master and per-channel tonal range"},
-    {scene::EffectKind::LiftGammaGain, "COLOR", "Lift / Gamma / Gain",
+    {scene::EffectKind::Brightness, "Color", "Brightness", "Linear exposure multiplier"},
+    {scene::EffectKind::Saturation, "Color", "Saturation", "Colour intensity amount"},
+    {scene::EffectKind::Levels, "Color", "Levels", "Master and per-channel tonal range"},
+    {scene::EffectKind::LiftGammaGain, "Color", "Lift / Gamma / Gain",
      "RGB shadows, midtones, and highlights"},
-    {scene::EffectKind::ContrastPivot, "COLOR", "Contrast / Pivot",
+    {scene::EffectKind::ContrastPivot, "Color", "Contrast / Pivot",
      "Contrast around an explicit tonal pivot"},
-    {scene::EffectKind::ColorMatrix, "COLOR", "Channel Mixer",
+    {scene::EffectKind::ColorMatrix, "Color", "Channel Mixer",
      "3x3 RGB colour matrix and offset"},
-    {scene::EffectKind::WhiteBalance, "COLOR", "White Balance",
+    {scene::EffectKind::WhiteBalance, "Color", "White Balance",
      "D65 temperature and tint adaptation"},
-    {scene::EffectKind::Curves, "COLOR", "Curves",
+    {scene::EffectKind::Curves, "Color", "Curves",
      "Deterministic master and RGB tonal curves"},
-    {scene::EffectKind::ChromaKey, "KEYING", "Chroma Key",
+    {scene::EffectKind::ChromaKey, "Keying", "Chroma Key",
      "Colour-distance key with spill suppression"},
-    {scene::EffectKind::LumaKey, "KEYING", "Luma Key",
+    {scene::EffectKind::LumaKey, "Keying", "Luma Key",
      "Threshold key from source luminance"},
-    {scene::EffectKind::Blur, "BLUR", "Gaussian Blur",
+    {scene::EffectKind::Blur, "Blur", "Gaussian Blur",
      "Smooth separable Gaussian kernel"},
-    {scene::EffectKind::BoxBlur, "BLUR", "Box Blur", "Exact integer-radius box passes"},
-    {scene::EffectKind::DirectionalBlur, "BLUR", "Directional Blur",
+    {scene::EffectKind::BoxBlur, "Blur", "Box Blur", "Exact integer-radius box passes"},
+    {scene::EffectKind::DirectionalBlur, "Blur", "Directional Blur",
      "Centred line blur by length and angle"},
-    {scene::EffectKind::FilmGrain, "TEXTURE", "Film Grain",
+    {scene::EffectKind::FilmGrain, "Texture", "Film Grain",
      "Frame-stable canvas-space texture"},
 }};
 
@@ -229,10 +229,10 @@ void draw_effect_icon(gui::UiContext &ctx, const gui::Rect &bounds,
                              effect.color);
     ctx.draw_list().add_rect(bounds.x + 5.0F, bounds.y + 8.0F,
                              middle - bounds.x - 7.0F, 12.0F,
-                             gui::UiColor{0.35F, 0.62F, 1.0F, 1.0F});
+                             ctx.theme().white_balance_cool);
     ctx.draw_list().add_rect(middle + 2.0F, bounds.y + 8.0F,
                              bounds.right() - middle - 7.0F, 12.0F,
-                             gui::UiColor{1.0F, 0.58F, 0.25F, 1.0F});
+                             ctx.theme().white_balance_warm);
     return;
   }
   case scene::EffectKind::Curves: {
@@ -304,8 +304,8 @@ void draw_effect_drop_target(gui::UiContext &ctx, const gui::Rect &bounds,
   const bool hovered =
       bounds.contains(ctx.pointer_x(), ctx.pointer_y());
   std::string instruction{
-      hovered ? "RELEASE TO APPLY  ·  " : "DROP EFFECT HERE  ·  "};
-  instruction += target_name.empty() ? "SELECTED LAYER" : target_name;
+      hovered ? "Release to apply  ·  " : "Drop effect here  ·  "};
+  instruction += target_name.empty() ? "Selected layer" : target_name;
   draw_drop_target(ctx, bounds, instruction, hovered, 320.0F);
 }
 
@@ -338,7 +338,7 @@ EffectsPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   static_cast<void>(ctx.text_field(search_id, search_bounds, search_));
   if (search_.empty() && ctx.focus() != search_id) {
     ctx.label(gui::inset(search_bounds, gui::Padding{8.0F, 0.0F, 4.0F, 0.0F}),
-              "SEARCH EFFECTS", ctx.theme().text_muted);
+              "Search effects", ctx.theme().text_muted);
   }
   ctx.panel(gui::cut_bottom(search_row, 1.0F), ctx.theme().divider);
 
@@ -423,7 +423,7 @@ EffectsPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
 
   if (visible_count == 0U) {
     gui::Rect empty = gui::inset(list_bounds, gui::Padding{10.0F, 8.0F, 10.0F, 0.0F});
-    ctx.label(gui::cut_top(empty, 22.0F), "NO EFFECTS FOUND",
+    ctx.label(gui::cut_top(empty, 22.0F), "No effects found",
               ctx.theme().text_muted);
   }
 

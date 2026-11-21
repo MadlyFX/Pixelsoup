@@ -408,7 +408,7 @@ void columns_read_authored_metadata() {
   UI_CHECK(text(media, editor::LibraryColumn::Frames) == "250");
   UI_CHECK(text(media, editor::LibraryColumn::Codec) == "PRORES");
   UI_CHECK(text(media, editor::LibraryColumn::FileSize) == "1.40 GB");
-  UI_CHECK(text(media, editor::LibraryColumn::Proxy) == "SRC");
+  UI_CHECK(text(media, editor::LibraryColumn::Proxy) == "Src");
   UI_CHECK(text(media, editor::LibraryColumn::Vertices).empty());
 
   // A file with no timecode of its own starts at zero.
@@ -612,35 +612,35 @@ void the_cpu_decode_warning_lasts_only_while_the_source_plays() {
 void proxy_runtime_status_labels_explain_resolution_and_failure() {
   editor::LibraryProxyRuntimeObservation observation{};
   observation.asset = doc::NodeId{100U};
-  UI_CHECK(editor::library_proxy_runtime_status(observation) == "SOURCE");
+  UI_CHECK(editor::library_proxy_runtime_status(observation) == "Source");
 
   observation.state = editor::LibraryProxyRuntimeState::ProxyReady;
   observation.reason = assets::ProxyPlaybackReason::None;
-  UI_CHECK(editor::library_proxy_runtime_status(observation) == "PROXY READY");
+  UI_CHECK(editor::library_proxy_runtime_status(observation) == "Proxy ready");
 
   observation.state = editor::LibraryProxyRuntimeState::PreferFallback;
   observation.reason = assets::ProxyPlaybackReason::CacheGenerating;
   UI_CHECK(editor::library_proxy_runtime_status(observation) ==
-           "SOURCE (PROXY GENERATING)");
+           "Source (proxy generating)");
 
   observation.transcode_progress =
       editor::LibraryProxyTranscodeProgress{42U, 100U, false};
   UI_CHECK(editor::library_proxy_runtime_status(observation) ==
-           "TRANSCODING PROXY 42%");
+           "Transcoding proxy 42%");
   observation.transcode_progress->queued = true;
-  UI_CHECK(editor::library_proxy_runtime_status(observation) == "PROXY QUEUED");
+  UI_CHECK(editor::library_proxy_runtime_status(observation) == "Proxy queued");
   observation.transcode_progress.reset();
 
   observation.state = editor::LibraryProxyRuntimeState::RequiredUnready;
   observation.reason = assets::ProxyPlaybackReason::CacheMissing;
   UI_CHECK(editor::library_proxy_runtime_status(observation) ==
-           "REQUIRED - UNREADY (MISSING)");
+           "Required - unready (missing)");
 
   observation.state = editor::LibraryProxyRuntimeState::Failed;
   observation.reason = assets::ProxyPlaybackReason::FrameMapInvalid;
   observation.issue = editor::LibraryProxyRuntimeIssue::FrameMappingFailed;
   UI_CHECK(editor::library_proxy_runtime_status(observation) ==
-           "PROXY FAILED (FRAME MAPPING FAILED)");
+           "Proxy failed (frame mapping failed)");
 }
 
 // The editor's own proxy reads in the operator's words, rounding down so

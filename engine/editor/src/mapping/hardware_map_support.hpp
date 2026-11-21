@@ -295,15 +295,15 @@ output_mode_text(const topology::HardwareVideoOutput &output);
 window_mode_label(topology::HardwareWindowMode mode) noexcept {
   switch (mode) {
   case topology::HardwareWindowMode::Inherit:
-    return "INHERIT";
+    return "Inherit";
   case topology::HardwareWindowMode::Windowed:
-    return "WINDOWED";
+    return "Windowed";
   case topology::HardwareWindowMode::Borderless:
-    return "BORDERLESS";
+    return "Borderless";
   case topology::HardwareWindowMode::Fullscreen:
-    return "FULLSCREEN";
+    return "Fullscreen";
   }
-  return "INHERIT";
+  return "Inherit";
 }
 
 [[nodiscard]] constexpr std::string_view

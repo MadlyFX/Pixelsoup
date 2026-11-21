@@ -106,7 +106,7 @@ struct ModalCard final {
   // Dim the workspace. This is the drawing half only; the scrim's hit test is
   // registered by end_modal(), because a full-screen grab placed here would
   // claim the pointer before any control in the card could.
-  ctx.panel(bounds, gui::UiColor{0.0F, 0.0F, 0.0F, 0.55F});
+  ctx.panel(bounds, ctx.theme().scrim);
   ctx.panel(modal.card, ctx.theme().background);
   ctx.outline(modal.card, ctx.theme().divider);
   ctx.push_clip(modal.card);

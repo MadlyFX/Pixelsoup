@@ -3,6 +3,7 @@
 #include <mediaserver/compositor/compositor_graph.hpp>
 #include <mediaserver/core/types.hpp>
 #include <mediaserver/doc/ids.hpp>
+#include <mediaserver/gui/ui_context.hpp>
 #include <mediaserver/gui/ui_renderer.hpp>
 #include <mediaserver/scene/math.hpp>
 #include <mediaserver/scene/scene.hpp>
@@ -92,8 +93,9 @@ enum class ElementKind : core::u8 {
 }
 
 // Neutral object marks keep attention on selection and the rendered content.
-[[nodiscard]] constexpr gui::UiColor kind_color(ElementKind) noexcept {
-    return gui::UiColor{0.48F, 0.53F, 0.58F, 1.0F};
+[[nodiscard]] constexpr gui::UiColor kind_color(const gui::Theme& theme,
+                                                ElementKind) noexcept {
+    return theme.object_mark;
 }
 
 [[nodiscard]] constexpr bool is_light(ElementKind kind) noexcept {

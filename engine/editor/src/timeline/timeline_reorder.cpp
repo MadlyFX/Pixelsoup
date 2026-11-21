@@ -130,7 +130,7 @@ void TimelinePanel::resolve_reorder_targets(Pass &p) {
   }
   if (scratch.clip_move_feedback) {
     const ElementInfo *const dragged = find_element(elements, clip_.node);
-    scratch.clip_drag_label = dragged != nullptr ? layer_name(*dragged) : "CLIP";
+    scratch.clip_drag_label = dragged != nullptr ? layer_name(*dragged) : "Clip";
   }
 
   p.layer_lane_hovered = nullptr;
@@ -388,13 +388,13 @@ void TimelinePanel::draw_drag_feedback(Pass &p) {
       outline_targets(layer_lane_hovered);
     }
     std::string ghost_label{
-        scratch.layer_assignment_feedback ? "MOVE  " : "REORDER  "};
+        scratch.layer_assignment_feedback ? "Move  " : "Reorder  "};
     ghost_label += scratch.layer_drag_label;
     if (layer_lane_hovered != nullptr) {
       ghost_label += "  >  ";
       ghost_label += layer_lane_hovered->label;
     } else if (scratch.layer_assignment_feedback) {
-      ghost_label += "  >  OWN TRANSFORM";
+      ghost_label += "  >  own transform";
     }
     ghost_at_pointer(ghost_label, 300.0F);
   }
@@ -403,7 +403,7 @@ void TimelinePanel::draw_drag_feedback(Pass &p) {
     if (scratch.lane_drop_landing_y.has_value()) {
       landing_line(*scratch.lane_drop_landing_y);
     }
-    std::string ghost_label{"REORDER  "};
+    std::string ghost_label{"Reorder  "};
     ghost_label += scratch.lane_drag_label;
     ghost_at_pointer(ghost_label, 240.0F);
   }
@@ -463,7 +463,7 @@ void TimelinePanel::draw_drag_feedback(Pass &p) {
       ctx.outline(preview_bar, alpha(ctx.theme().accent, 0.90F), 1.0F);
     }
 
-    std::string ghost_label{"MOVE  "};
+    std::string ghost_label{"Move  "};
     ghost_label += scratch.clip_drag_label;
     if (clip_landing_.has_value()) {
       const ElementInfo *const peer =
@@ -480,7 +480,7 @@ void TimelinePanel::draw_drag_feedback(Pass &p) {
       const ElementInfo *const dragged =
           find_element(elements, clip_.node);
       if (dragged != nullptr && dragged->timeline_lane != doc::NodeId{}) {
-        ghost_label += "  >  OWN TRANSFORM";
+        ghost_label += "  >  own transform";
       }
     }
     // Where it is going in time, after where it is going in the stack.

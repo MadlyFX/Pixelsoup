@@ -19,15 +19,15 @@ void CompositorPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   const float header_height = 20.0F;
   const gui::Rect header{bounds.x, bounds.y, bounds.width, header_height};
   ctx.panel(header, ctx.theme().background);
-  ctx.label(gui::Rect{header.x + 8.0F, header.y, 68.0F, header.height}, "NODES",
+  ctx.label(gui::Rect{header.x + 8.0F, header.y, 68.0F, header.height}, "Nodes",
             ctx.theme().text);
-  ctx.label(gui::Rect{header.x + 76.0F, header.y, 52.0F, header.height}, "CUES",
+  ctx.label(gui::Rect{header.x + 76.0F, header.y, 52.0F, header.height}, "Cues",
             ctx.theme().text_muted);
   ctx.label(gui::Rect{header.x + 128.0F, header.y, 90.0F, header.height},
-            "AUTOMATION", ctx.theme().text_muted);
+            "Automation", ctx.theme().text_muted);
   std::array<char, 24U> count{};
   const int count_length =
-      std::snprintf(count.data(), count.size(), "%llu LAYERS",
+      std::snprintf(count.data(), count.size(), "%llu layers",
                     static_cast<unsigned long long>(elements.size()));
   const std::string_view count_view{
       count.data(), static_cast<std::size_t>(std::max(count_length, 0))};
@@ -50,16 +50,17 @@ void CompositorPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
       ctx.theme().divider);
   ctx.label(
       gui::Rect{inputs.x + 8.0F, inputs.y + 1.0F, inputs.width - 16.0F, 19.0F},
-      "SCENE LAYERS", ctx.theme().text_muted);
+      "Scene layers", ctx.theme().text_muted);
 
   float input_y = inputs.y + 23.0F;
   const std::size_t input_count = std::min<std::size_t>(elements.size(), 6U);
   for (std::size_t index = 0U; index < input_count; ++index) {
     const gui::Rect row{inputs.x + 7.0F, input_y,
                         std::max(inputs.width - 14.0F, 0.0F), 21.0F};
-    ctx.panel(row, index % 2U == 0U ? ctx.theme().row : ctx.theme().row_alt);
-    ctx.panel(gui::Rect{row.x + 4.0F, row.y + 6.0F, 3.0F, 9.0F},
-              kind_color(elements[index].kind));
+    ctx.rounded(row, index % 2U == 0U ? ctx.theme().row : ctx.theme().row_alt,
+                ctx.theme().radius_small);
+    ctx.rounded(gui::Rect{row.x + 4.0F, row.y + 6.0F, 3.0F, 9.0F},
+                kind_color(ctx.theme(), elements[index].kind), 1.5F);
     ctx.label(gui::Rect{row.x + 12.0F, row.y, std::max(row.width - 17.0F, 0.0F),
                         row.height},
               element_name(elements[index]), ctx.theme().text_muted);
@@ -87,7 +88,7 @@ void CompositorPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   if (graph.width < 450.0F || graph.height < 54.0F) {
     ctx.label(
         gui::Rect{graph.x + 8.0F, graph.y, graph.width - 16.0F, graph.height},
-        "COMPOSITOR GRAPH", ctx.theme().text_muted);
+        "Compositor graph", ctx.theme().text_muted);
     ctx.pop_clip();
     return;
   }
@@ -133,7 +134,7 @@ void CompositorPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
       {grade_x, centre_y - node_height * 0.5F, node_width, node_height},
       "Effects",
       effect_text,
-      gui::UiColor{0.780F, 0.318F, 0.922F, 1.0F},
+      ctx.theme().node_effects,
       false};
   const NodeBox output_node{
       {output_x, centre_y - node_height * 0.5F, node_width, node_height},
@@ -164,7 +165,7 @@ void CompositorPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
       element_nodes.push_back(NodeBox{{element_x, y, node_width, node_height},
                                       element_name(element),
                                       std::string{kind_name(element.kind)},
-                                      kind_color(element.kind),
+                                      kind_color(ctx.theme(), element.kind),
                                       element.node == primary});
       y += node_height + 7.0F;
     }

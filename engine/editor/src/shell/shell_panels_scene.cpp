@@ -105,8 +105,8 @@ void EditorShell::Frame::draw_scene_panel(const gui::Rect &bounds) {
       const gui::Rect remove{row.right() - remove_width, row.y,
                              remove_width, row.height};
       const std::string_view tag =
-          is_program ? "ON AIR"
-                     : (is_rehearsal ? "PREVIEW" : (!compatible ? "Size" : ""));
+          is_program ? "On air"
+                     : (is_rehearsal ? "Preview" : (!compatible ? "Size" : ""));
       const float tag_width = tag.empty() ? 0.0F : pill_width(ui, tag) + 6.0F;
       // The small Blender-orange B before a scene's name is its Blender
       // button - well away from the PGM/PVW pill, so the link never reads

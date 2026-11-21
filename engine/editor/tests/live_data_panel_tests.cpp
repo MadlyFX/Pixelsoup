@@ -104,9 +104,9 @@ void every_link_state_has_a_name() {
     LIVE_CHECK(!editor::tracking_link_state_name(state).empty());
   }
   LIVE_CHECK(editor::tracking_link_state_name(
-                 editor::TrackingLinkState::Receiving) == "RECEIVING");
+                 editor::TrackingLinkState::Receiving) == "Receiving");
   LIVE_CHECK(editor::tracking_link_state_name(
-                 editor::TrackingLinkState::BindFailed) == "BIND FAILED");
+                 editor::TrackingLinkState::BindFailed) == "Bind failed");
 }
 
 void the_panel_draws_in_every_state_it_can_be_in() {

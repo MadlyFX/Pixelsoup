@@ -417,14 +417,14 @@ void every_model_diagnostic_has_plain_operator_language() {
   for (const scene::MaskDiagnosticKind kind : kinds) {
     const std::string_view message = editor::mask_diagnostic_message(kind);
     MASKS_PANEL_CHECK(!message.empty());
-    MASKS_PANEL_CHECK(message != "MASK ERROR");
+    MASKS_PANEL_CHECK(message != "Mask error");
   }
   MASKS_PANEL_CHECK(editor::mask_diagnostic_message(
                         scene::MaskDiagnosticKind::MalformedPath) ==
-                    "MALFORMED PATH");
+                    "Malformed path");
   MASKS_PANEL_CHECK(editor::mask_diagnostic_message(
                         scene::MaskDiagnosticKind::InvalidFirstCombine) ==
-                    "FIRST ACTIVE MASK MUST ADD");
+                    "First active mask must add");
 }
 
 struct Case final {

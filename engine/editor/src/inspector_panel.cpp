@@ -1327,7 +1327,7 @@ void InspectorPanel::draw_header(gui::UiContext& ctx, Cursor& cursor,
 
 void InspectorPanel::draw_linked(gui::UiContext& ctx, Cursor& cursor,
                                  const ElementInfo& element, InspectorFrame& frame) {
-    ctx.label(take_row(cursor, row_height), "BLENDER SCENE LINK", ctx.theme().text_muted);
+    ctx.label(take_row(cursor, row_height), "Blender scene link", ctx.theme().text_muted);
     if (element.linked_batch_instances) {
         const gui::Rect instances = take_row(cursor,row_height);
         ctx.label(instances,std::to_string(element.linked_batch_instances)+" shared instances",ctx.theme().text);
@@ -1636,22 +1636,22 @@ void InspectorPanel::draw_light(gui::UiContext& ctx, Cursor& cursor,
     }
 
     if (element.kind == ElementKind::DirectionalLight) {
-        constexpr std::array<std::string_view, 2U> labels{{"UNITLESS", "LUX"}};
+        constexpr std::array<std::string_view, 2U> labels{{"Unitless", "lux"}};
         constexpr std::array<scene::LightUnit, 2U> units{{scene::LightUnit::Unitless, scene::LightUnit::Lux}};
         choice_row("Units", scene::schema::light_unit, labels,
                    element.light_unit == scene::LightUnit::Lux ? 1U : 0U, 41U, units);
     } else if (element.local_kind == scene::LocalLightKind::Rectangle || element.local_kind == scene::LocalLightKind::Sphere) {
-        constexpr std::array<std::string_view, 3> labels{{"UNITLESS", "LM", "NITS"}};
+        constexpr std::array<std::string_view, 3> labels{{"Unitless", "lm", "nits"}};
         constexpr std::array<scene::LightUnit, 3> units{{scene::LightUnit::Unitless, scene::LightUnit::Lumens, scene::LightUnit::Nits}};
         choice_row("Units", scene::schema::light_unit, labels,
             element.light_unit == scene::LightUnit::Nits ? 2U : element.light_unit == scene::LightUnit::Lumens ? 1U : 0U, 41U, units);
     } else {
-        constexpr std::array<std::string_view, 3U> labels{{"UNITLESS", "LM", "CD"}};
+        constexpr std::array<std::string_view, 3U> labels{{"Unitless", "lm", "cd"}};
         constexpr std::array<scene::LightUnit, 3U> units{{scene::LightUnit::Unitless, scene::LightUnit::Lumens, scene::LightUnit::Candela}};
         choice_row("Units", scene::schema::light_unit, labels,
                    static_cast<std::size_t>(element.light_unit), 41U, units);
     }
-    constexpr std::array<std::string_view, 2U> temperature{{"OFF", "ON"}};
+    constexpr std::array<std::string_view, 2U> temperature{{"Off", "On"}};
     choice_row("Temperature", scene::schema::use_color_temperature, temperature,
                element.use_color_temperature ? 1U : 0U, 51U);
     if (element.use_color_temperature) {
@@ -1734,7 +1734,7 @@ void InspectorPanel::draw_light(gui::UiContext& ctx, Cursor& cursor,
         area_number("Width m", scene::schema::light_width, element.light_width);
         area_number("Height m", scene::schema::light_height, element.light_height);
         area_number("Roll turns", scene::schema::area_rotation_turns, element.area_rotation);
-        constexpr std::array<std::string_view, 2> sides{{"ONE", "TWO"}};
+        constexpr std::array<std::string_view, 2> sides{{"One", "Two"}};
         choice_row("Two sided", scene::schema::two_sided, sides, element.two_sided ? 1U : 0U, 61U);
     }
     if (!spot && !rectangle) return;
@@ -1776,12 +1776,12 @@ void InspectorPanel::draw_light(gui::UiContext& ctx, Cursor& cursor,
                    frame);
     }
 
-    constexpr std::array<std::string_view, 2U> casting{{"OFF", "CAST"}};
+    constexpr std::array<std::string_view, 2U> casting{{"Off", "Cast"}};
     choice_row("Cast shadow", scene::schema::casts_shadow, casting,
                element.casts_shadow ? 1U : 0U, 21U);
     if (element.casts_shadow) {
         constexpr std::array<std::string_view, 3U> tiers{
-            {"SMALL", "MEDIUM", "LARGE"}};
+            {"Small", "Medium", "Large"}};
         choice_row("Tier", scene::schema::shadow_tier, tiers,
                    static_cast<std::size_t>(element.shadow_tier), 31U);
     }
@@ -2629,74 +2629,74 @@ void InspectorPanel::draw_effects(
     bool spatial_effect = false;
     switch (effect.kind) {
     case scene::EffectKind::Brightness:
-      title = "BRIGHTNESS";
+      title = "Brightness";
       value_label = "Amount";
       component = scene::PropertyChannel::Brightness;
       speed = 0.01F;
       maximum = 16.0;
       break;
     case scene::EffectKind::Saturation:
-      title = "SATURATION";
+      title = "Saturation";
       value_label = "Amount";
       component = scene::PropertyChannel::Saturation;
       speed = 0.01F;
       maximum = scene::max_saturation;
       break;
     case scene::EffectKind::Blur:
-      title = "GAUSSIAN BLUR";
+      title = "Gaussian blur";
       value_label = "Radius";
       component = scene::PropertyChannel::BlurRadius;
       speed = 0.1F;
       maximum = 64.0;
       break;
     case scene::EffectKind::BoxBlur:
-      title = "BOX BLUR";
+      title = "Box blur";
       spatial_effect = true;
       break;
     case scene::EffectKind::DirectionalBlur:
-      title = "DIRECTIONAL BLUR";
+      title = "Directional blur";
       spatial_effect = true;
       break;
     case scene::EffectKind::ChromaKey:
-      title = "CHROMA KEY";
+      title = "Chroma key";
       value_label = "Mix";
       component = scene::PropertyChannel::ChromaKeyMix;
       speed = 0.01F;
       maximum = 1.0;
       break;
     case scene::EffectKind::LumaKey:
-      title = "LUMA KEY";
+      title = "Luma key";
       value_label = "Mix";
       component = scene::PropertyChannel::LumaKeyMix;
       speed = 0.01F;
       maximum = 1.0;
       break;
     case scene::EffectKind::Levels:
-      title = "LEVELS";
+      title = "Levels";
       structured_effect = true;
       break;
     case scene::EffectKind::LiftGammaGain:
-      title = "LIFT / GAMMA / GAIN";
+      title = "Lift / gamma / gain";
       structured_effect = true;
       break;
     case scene::EffectKind::ContrastPivot:
-      title = "CONTRAST / PIVOT";
+      title = "Contrast / pivot";
       structured_effect = true;
       break;
     case scene::EffectKind::ColorMatrix:
-      title = "COLOUR MATRIX / CHANNEL MIXER";
+      title = "Colour matrix / channel mixer";
       structured_effect = true;
       break;
     case scene::EffectKind::WhiteBalance:
-      title = "WHITE BALANCE";
+      title = "White balance";
       structured_effect = true;
       break;
     case scene::EffectKind::Curves:
-      title = "CURVES";
+      title = "Curves";
       structured_effect = true;
       break;
     case scene::EffectKind::FilmGrain:
-      title = "FILM GRAIN";
+      title = "Film grain";
       value_label = "Amount";
       component = scene::PropertyChannel::FilmGrainAmount;
       speed = 0.005F;
@@ -2767,7 +2767,7 @@ void InspectorPanel::draw_effects(
                           std::max(note.width - open.width - 14.0F, 0.0F),
                           note.height},
                 "Structured controls in COLOR", ctx.theme().text_muted);
-      if (ctx.button(gui::ui_id(id_, "open color", id_salt), open, "OPEN COLOR")) {
+      if (ctx.button(gui::ui_id(id_, "open color", id_salt), open, "Open color")) {
         frame.panel_request = InspectorPanelRequest::Color;
       }
       return;
@@ -2952,7 +2952,7 @@ void InspectorPanel::draw_effects(
           std::max(invert_row.width - invert_label_width, 1.0F),
           std::max(invert_row.height - 2.0F, 1.0F)};
       if (ctx.button(gui::ui_id(id_, "luma invert", id_salt), invert_button,
-                     effect.luma_key.invert ? "INVERTED" : "NORMAL")) {
+                     effect.luma_key.invert ? "Inverted" : "Normal")) {
         frame.named_edits.push_back(NamedEdit{
             effect.source, std::string{scene::schema::luma_key_invert},
             effect.luma_key.invert ? 0.0 : 1.0});
@@ -2996,7 +2996,7 @@ void InspectorPanel::draw_effects(
                           note.height},
                 "More controls in TEXTURE", ctx.theme().text_muted);
       if (ctx.button(gui::ui_id(id_, "open texture", id_salt), open,
-                     "OPEN TEXTURE")) {
+                     "Open texture")) {
         frame.panel_request = InspectorPanelRequest::Texture;
       }
     }
@@ -3592,10 +3592,10 @@ InspectorFrame InspectorPanel::draw_selection(
         if (displayed->linked_animation) ctx.label(take_row(cursor,20.0F),"Published assembly clip",ctx.theme().text_muted);
         else vector_row(ctx,cursor,"Clip (first = 0)",index,clip,1.0F,clip_binding,frame);
         ctx.label(take_row(cursor,20.0F),"Start frame: "+std::to_string(animation.start_frame),ctx.theme().text_muted);
-        if (ctx.button(gui::ui_id(id_,"animation.start",displayed->node.value()),take_row(cursor,row_height),"START AT CURRENT SHOW FRAME"))
+        if (ctx.button(gui::ui_id(id_,"animation.start",displayed->node.value()),take_row(cursor,row_height),"Start at current show frame"))
             for (const auto& item:selected_) if (!item.locked && item.kind==ElementKind::Model)
                 frame.text_edits.push_back({item.node,std::string{scene::schema::animation_start_frame},std::to_string(show_frame)});
-        if (ctx.button(gui::ui_id(id_,"animation.zero",displayed->node.value()),take_row(cursor,row_height),"START AT FRAME ZERO"))
+        if (ctx.button(gui::ui_id(id_,"animation.zero",displayed->node.value()),take_row(cursor,row_height),"Start at frame zero"))
             for (const auto& item:selected_) if (!item.locked && item.kind==ElementKind::Model)
                 frame.text_edits.push_back({item.node,std::string{scene::schema::animation_start_frame},"0"});
         const std::array<float,3> wind{animation.wind.x,animation.wind.y,animation.wind.z};

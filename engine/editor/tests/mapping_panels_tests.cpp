@@ -881,7 +881,7 @@ void render_server_details_author_launch_geometry_and_not_control_targets() {
   static_cast<void>(harness.frame(card.x, card.y, false, map));
   MAPPING_CHECK(editor::hardware_window_settings_source_text(
                     topology::HardwareWindowMode::Inherit) ==
-                "USES LAUNCH SETTINGS");
+                "Uses launch settings");
 
   constexpr float field_x = 820.0F;
   // The derived target is presentation-only. The legacy endpoint is hidden
@@ -918,7 +918,7 @@ void render_server_details_author_launch_geometry_and_not_control_targets() {
                     editor::HardwareSelectionKind::Device, doc::NodeId{4U}});
   MAPPING_CHECK(editor::hardware_window_settings_source_text(
                     topology::HardwareWindowMode::Windowed) ==
-                "USES PROJECT SETTINGS");
+                "Uses project settings");
 
   // Desktop coordinates are signed so a display left of the primary can be
   // authored without wrapping through an unsigned value.
@@ -1100,11 +1100,11 @@ void live_render_outputs_are_distinct_cable_targets_without_mutating_map() {
   // a cable puts it in the show.
   MAPPING_CHECK(
       editor::hardware_runtime_status_text(map, map.devices[0U], runtime) ==
-      "PARKED | NOT CABLED | NOT IN SHOW");
+      "Parked | not cabled | not in show");
   const topology::HardwareMap cabled = hardware_demo(true);
   MAPPING_CHECK(editor::hardware_runtime_status_text(
                     cabled, cabled.devices[0U], runtime) ==
-                "ONLINE | RUNNING | 3 ACTIVE OUT");
+                "Online | running | 3 active out");
 
   const editor::IsoPoint processor_input =
       editor::hardware_presented_port_position(projection, map, map.devices[1U],
@@ -1212,7 +1212,7 @@ void output_inventory_preserves_unknown_zero_and_last_good_semantics() {
       render_runtime(1U, 3U, topology::HardwareRuntimeInventoryState::Unknown);
   MAPPING_CHECK(
       editor::hardware_runtime_status_text(map, map.devices[0U], unknown) ==
-      "ONLINE | RUNNING | OUTPUTS UNKNOWN");
+      "Online | running | outputs unknown");
   const gui::Rect unknown_bounds = editor::hardware_presented_device_bounds(
       projection, map, map.devices[0U], unknown);
   MAPPING_CHECK(std::abs(unknown_bounds.height - baseline.height) < 0.01F);
@@ -1222,19 +1222,19 @@ void output_inventory_preserves_unknown_zero_and_last_good_semantics() {
                      topology::HardwareRuntimeReachability::Unmonitored);
   MAPPING_CHECK(
       editor::hardware_runtime_status_text(map, map.devices[0U], unmonitored) ==
-      "CONFIGURED | UNMONITORED | OUTPUTS UNKNOWN");
+      "Configured | unmonitored | outputs unknown");
 
   const topology::HardwareRuntimeSnapshot detected_zero =
       render_runtime(1U, 0U);
   MAPPING_CHECK(editor::hardware_runtime_status_text(map, map.devices[0U],
                                                      detected_zero) ==
-                "ONLINE | RUNNING | 0 ACTIVE OUT");
+                "Online | running | 0 active out");
 
   const topology::HardwareRuntimeSnapshot partial =
       render_runtime(1U, 2U, topology::HardwareRuntimeInventoryState::Partial);
   MAPPING_CHECK(
       editor::hardware_runtime_status_text(map, map.devices[0U], partial) ==
-      "ONLINE | RUNNING | 2+ ACTIVE OUT");
+      "Online | running | 2+ active out");
   const gui::Rect partial_bounds = editor::hardware_presented_device_bounds(
       projection, map, map.devices[0U], partial);
   MAPPING_CHECK(same_rect(partial_bounds, baseline));
@@ -1243,12 +1243,12 @@ void output_inventory_preserves_unknown_zero_and_last_good_semantics() {
       1U, 0U, topology::HardwareRuntimeInventoryState::Unsupported);
   MAPPING_CHECK(
       editor::hardware_runtime_status_text(map, map.devices[0U], unsupported) ==
-      "ONLINE | RUNNING | OUTPUTS UNSUPPORTED");
+      "Online | running | outputs unsupported");
   const topology::HardwareRuntimeSnapshot failed =
       render_runtime(1U, 0U, topology::HardwareRuntimeInventoryState::Failed);
   MAPPING_CHECK(
       editor::hardware_runtime_status_text(map, map.devices[0U], failed) ==
-      "ONLINE | RUNNING | OUTPUTS ERROR");
+      "Online | running | outputs error");
 
   const topology::HardwareRuntimeSnapshot stopped =
       render_runtime(1U, 0U, topology::HardwareRuntimeInventoryState::Available,
@@ -1256,13 +1256,13 @@ void output_inventory_preserves_unknown_zero_and_last_good_semantics() {
                      topology::HardwareRuntimeProcessState::Stopped);
   MAPPING_CHECK(
       editor::hardware_runtime_status_text(map, map.devices[0U], stopped) ==
-      "ONLINE | STOPPED | 0 ACTIVE OUT");
+      "Online | stopped | 0 active out");
   const topology::HardwareRuntimeSnapshot stale =
       render_runtime(1U, 2U, topology::HardwareRuntimeInventoryState::Available,
                      topology::HardwareRuntimeReachability::Offline,
                      topology::HardwareRuntimeProcessState::Unknown, true);
   MAPPING_CHECK(editor::hardware_runtime_status_text(
-                    map, map.devices[0U], stale) == "OFFLINE | 2 LAST OUT");
+                    map, map.devices[0U], stale) == "Offline | 2 last out");
 }
 
 void linked_missing_outputs_stay_compact_and_live_details_are_read_only() {
@@ -1757,13 +1757,13 @@ void feed_mapping_adds_another_viewport_to_the_current_window() {
 
 void output_identity_is_explicit_and_the_empty_surface_prompt_is_inert() {
   MAPPING_CHECK(editor::feed_output_identity(0U) ==
-                "FEED 01  FEED INDEX 0");
+                "Feed 01  feed index 0");
   MAPPING_CHECK(editor::feed_output_identity(12U) ==
-                "FEED 13  FEED INDEX 12");
+                "Feed 13  feed index 12");
   MAPPING_CHECK(editor::feed_runtime_binding(0U) ==
-                "ASSIGN IN HARDWARE MAP  |  FEED INDEX 0");
+                "Assign in Hardware Map  |  feed index 0");
   MAPPING_CHECK(editor::feed_runtime_binding(12U) ==
-                "ASSIGN IN HARDWARE MAP  |  FEED INDEX 12");
+                "Assign in Hardware Map  |  feed index 12");
 
   output::FeedMap dangling{};
   output::OutputMap dangling_map{};
@@ -2604,7 +2604,7 @@ void a_click_adds_a_detected_machine_and_the_first_brings_its_port() {
   MAPPING_CHECK(editor::hardware_discovered_status_text(
                     map, runtime.discovery,
                     runtime.discovery.machines.front()) ==
-                "LISTENS ON 47900, MAP USES 47841");
+                "Listens on 47900, map uses 47841");
 }
 
 void a_detected_machine_already_on_the_map_selects_its_card() {
@@ -2647,18 +2647,18 @@ void detected_machines_say_why_they_would_not_connect() {
   // The card for node 2 points elsewhere - perhaps an old address of this
   // very machine. A click selects that card so it can be repaired.
   MAPPING_CHECK(editor::hardware_discovered_status_text(map, discovery, moved) ==
-                "NODE 2 USED BY 192.0.2.99");
+                "Node 2 used by 192.0.2.99");
 
   auto unsecured = detected_machine("RENDER-03", "192.0.2.21", 3U, 47'843U);
   discovery.password_set = true;
   MAPPING_CHECK(editor::hardware_discovered_status_text(map, discovery,
                                                         unsecured) ==
-                "NO PASSWORD SET ON IT");
+                "No password set on it");
   discovery.password_set = false;
   unsecured.password_set = true;
   MAPPING_CHECK(editor::hardware_discovered_status_text(map, discovery,
                                                         unsecured) ==
-                "NEEDS THE RENDER NODE PASSWORD");
+                "Needs the render node password");
   discovery.password_set = true;
   MAPPING_CHECK(editor::hardware_discovered_status_text(map, discovery,
                                                         unsecured)

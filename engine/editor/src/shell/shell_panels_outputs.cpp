@@ -110,12 +110,12 @@ void EditorShell::Frame::draw_compositor_panel(const gui::Rect &bounds) {
     }
     if (ui.time_seconds() < impl.compositor_warning_until) {
       draw_panel_warning(ui, bounds, 34.0F, 286.0F, false,
-                         "SELECT A SCENE ELEMENT FOR + LAYER");
+                         "Select a scene element for + layer");
     }
   } else {
     impl.compositor_edit_gesture = 0U;
     draw_panel_warning(ui, bounds, 34.0F, 360.0F, true,
-                       "PROJECT GRAPH - EXIT PREVIEW TO EDIT");
+                       "Project graph - exit preview to edit");
   }
   return;
 }
@@ -266,7 +266,7 @@ void EditorShell::Frame::draw_hardware_mapping_panel(const gui::Rect &bounds) {
   }
   if (ui.time_seconds() < impl.hardware_warning_until) {
     draw_panel_warning(ui, bounds, 34.0F, 286.0F, false,
-                       "PORTS ARE INCOMPATIBLE OR ALREADY USED");
+                       "Ports are incompatible or already used");
   }
   return;
 }

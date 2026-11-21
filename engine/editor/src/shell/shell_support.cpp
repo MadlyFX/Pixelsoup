@@ -104,7 +104,7 @@ draw_eyedropper_overlay(gui::UiContext &ui, gui::UiId id,
   ui.outline(notice, ui.theme().accent);
   ui.label(gui::Rect{notice.x + 8.0F, notice.y,
                      std::max(notice.width - 16.0F, 0.0F), notice.height},
-           "EYEDROPPER - CLICK A PIXEL  |  ESC CANCEL",
+           "Eyedropper - click a pixel  |  Esc cancel",
            ui.theme().text);
   if (!interaction.clicked) {
     return std::nullopt;
@@ -297,23 +297,23 @@ record_editor_scene(render::CompositorSceneExecutor &executor,
 [[nodiscard]] std::string_view
 program_projection_name(const output::OutputMap *map) noexcept {
   if (map == nullptr) {
-    return "LOCAL CANVAS - UNMAPPED";
+    return "Local canvas - unmapped";
   }
   if (map->projection == output::FeedProjection::CanvasSlice) {
-    return "CANVAS CROP";
+    return "Canvas crop";
   }
   if (!map->resolved_surface.has_value()) {
-    return "MAPPING UNAVAILABLE";
+    return "Mapping unavailable";
   }
   switch (map->resolved_surface->shape) {
   case output::ProjectionSurfaceShape::Planar:
-    return "PHYSICAL FLAT";
+    return "Physical flat";
   case output::ProjectionSurfaceShape::HorizontalArc:
-    return "PHYSICAL ARC";
+    return "Physical arc";
   case output::ProjectionSurfaceShape::ImportedMesh:
-    return "UV MESH";
+    return "UV mesh";
   }
-  return "MAPPING UNAVAILABLE";
+  return "Mapping unavailable";
 }
 
 [[nodiscard]] std::optional<std::string> choose_project_to_open() {

@@ -750,6 +750,14 @@ void draw_icon(
         pen.shifted(-3.5F, 2.5F).dot(3.2F);
         pen.shifted(3.5F, -2.5F).stroked_arc(1.8F, 0.0F, tau, 1.2F, 10U);
         return;
+    case Icon::Back:
+        pen.stroke({{5.5F, 0.0F}, {-5.0F, 0.0F}}, 1.6F);
+        pen.stroke({{-0.5F, -4.5F}, {-5.0F, 0.0F}, {-0.5F, 4.5F}}, 1.6F);
+        return;
+    case Icon::Forward:
+        pen.stroke({{-5.5F, 0.0F}, {5.0F, 0.0F}}, 1.6F);
+        pen.stroke({{0.5F, -4.5F}, {5.0F, 0.0F}, {0.5F, 4.5F}}, 1.6F);
+        return;
     case Icon::Reset: {
         // Most of a ring turning back anticlockwise into its arrowhead, the
         // way Unreal marks a value that differs from its default.

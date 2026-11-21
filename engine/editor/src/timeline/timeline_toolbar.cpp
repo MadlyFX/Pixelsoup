@@ -391,9 +391,9 @@ void TimelinePanel::draw_toolbar(Pass &p) {
 
   // Exact In/Out entry, right-aligned before GO, when what is left holds
   // both fields - each wide enough for its caption and the longest value it
-  // can show, so the range never reads as "IN 00:00:0...".
+  // can show, so the range never reads as "In 00:00:0...".
   const float range_field_width =
-      std::max(96.0F, 8.0F + ctx.font_width("OUT") + 6.0F +
+      std::max(96.0F, 8.0F + ctx.font_width("Out") + 6.0F +
                           ctx.font_width(timecode(p, last)) + 8.0F);
   const bool show_range = bar.width >= range_field_width * 2.0F + 12.0F;
   gui::Rect in_field{};
@@ -405,12 +405,12 @@ void TimelinePanel::draw_toolbar(Pass &p) {
   }
   if (show_range) {
     if (const auto entered = time_field(gui::ui_id(id_, "range first"), in_field,
-                                        "IN", first, last, theme.text)) {
+                                        "In", first, last, theme.text)) {
       frame.range = RangeRequest{*entered, std::max(last, *entered),
                                  timeline.loop};
     }
     if (const auto entered =
-            time_field(gui::ui_id(id_, "range last"), out_field, "OUT", last,
+            time_field(gui::ui_id(id_, "range last"), out_field, "Out", last,
                        static_cast<core::u64>(
                            std::numeric_limits<core::i64>::max()),
                        theme.text)) {
@@ -459,7 +459,7 @@ void TimelinePanel::draw_toolbar(Pass &p) {
                                               .value_or(0U)]) +
                           " in " +
                           seconds_label(p, timeline.frames_to_next_cue.value_or(0U))
-                    : "RUNNING";
+                    : "Running";
     } else if (timeline.looping_cue != doc::NodeId{}) {
       go_text = "GO  release";
     } else if (timeline.next_cue != doc::NodeId{}) {

@@ -1,4 +1,5 @@
 #include <mediaserver/editor/asset_viewer_panel.hpp>
+#include <mediaserver/editor/color_correction_panel.hpp>
 #include <mediaserver/editor/element.hpp>
 #include <mediaserver/editor/history_panel.hpp>
 #include <mediaserver/editor/editor_shell.hpp>
@@ -15,6 +16,10 @@
 #include <mediaserver/render/model_cache.hpp>
 #include <mediaserver/render/output_transform.hpp>
 #include <mediaserver/rhi/device.hpp>
+
+// night_theme(), so MEDIASERVER_SNAPSHOT_NIGHT=1 draws what the shell's
+// night dim draws.
+#include "../src/shell/shell_chrome.hpp"
 
 #include <algorithm>
 #include <array>
@@ -71,6 +76,9 @@
 //   open;
 //   environment draws the Environment page on Advanced, environment-basic
 //   the page Basic shows instead, with a physical sky left on;
+//   color-correction draws Colour Correction in three columns (Levels; Lift/
+//   Gamma/Gain, Contrast and White Balance; Curves and the Channel Mixer).
+//   MEDIASERVER_SNAPSHOT_NIGHT=1 renders any view with the night dim.
 //   asset-viewer-model renders a real model (MEDIASERVER_SNAPSHOT_MODEL, or
 //   Models/DamagedHelmet) in the viewer's look-dev scene through the
 //   renderer, Advanced unless MEDIASERVER_SNAPSHOT_BACKEND=basic, with its
@@ -125,10 +133,13 @@ namespace topology = mediaserver::topology;
 }
 
 [[nodiscard]] gui::Theme editor_like_theme() {
-  // Mirrors the shell's editor_theme() (src/shell/shell_support.hpp); kept
-  // here so the tool needs nothing from the shell.
+  // Mirrors the shell's editor_theme() (src/shell/shell_support.hpp).
   gui::Theme theme{};
   theme.padding = 5.0F;
+  // MEDIASERVER_SNAPSHOT_NIGHT=1 renders with the shell's night dim.
+  if (environment_text("MEDIASERVER_SNAPSHOT_NIGHT") == "1") {
+    theme = editor::shell_detail::night_theme(theme);
+  }
   return theme;
 }
 
@@ -713,9 +724,12 @@ int main(int argc, char **argv) {
   // offers the wrong rate, `hardware-mosaic` one of two cables sharing
   // Render B's Mosaic output.
   const bool hardware_view = view.substr(0U, 8U) == "hardware";
+  // Colour Correction, in three columns: Levels; Lift/Gamma/Gain, Contrast
+  // and White Balance; Curves (red enabled) and the Channel Mixer.
+  const bool grading_view = view == "color-correction";
   const std::string_view properties =
       curves || summaries || feed || tall || keys_sheet || tracks ||
-              graph_view || hardware_view ||
+              graph_view || hardware_view || grading_view ||
               library_view || viewer_view
           ? std::string_view{}
           : view;
@@ -1247,7 +1261,7 @@ int main(int argc, char **argv) {
         if (const auto drop = compositor_panel.effect_wire_at(
                 compositor_sample.graph, x, y,
                 mediaserver::compositor::PortValueType::Filter)) {
-          compositor_panel.draw_wire_drop(ctx, *drop, "LUMA KEY");
+          compositor_panel.draw_wire_drop(ctx, *drop, "Luma Key");
         }
       }
       ctx.draw_overlays(window);
@@ -1292,6 +1306,55 @@ int main(int argc, char **argv) {
         render_model(*viewed.model_view, viewed.surface_width,
                      viewed.surface_height);
       }
+      continue;
+    }
+    if (grading_view) {
+      static editor::ColorCorrectionPanel grading_panels[3]{
+          editor::ColorCorrectionPanel{gui::ui_id("snapshot.grade.0")},
+          editor::ColorCorrectionPanel{gui::ui_id("snapshot.grade.1")},
+          editor::ColorCorrectionPanel{gui::ui_id("snapshot.grade.2")}};
+      constexpr doc::NodeId graded_layer{31U};
+      static const std::array<std::vector<scene::EffectInstance>, 3U> columns =
+          [] {
+            const auto effect = [](core::u64 id, scene::EffectKind kind) {
+              scene::EffectInstance made = scene::initial_effect(kind);
+              made.source = doc::NodeId{id};
+              made.target = doc::NodeId{31U};
+              return made;
+            };
+            std::array<std::vector<scene::EffectInstance>, 3U> out{};
+            scene::EffectInstance levels =
+                effect(70U, scene::EffectKind::Levels);
+            levels.levels.master.gamma = 1.2F;
+            out[0].push_back(levels);
+            scene::EffectInstance lgg =
+                effect(71U, scene::EffectKind::LiftGammaGain);
+            lgg.lift_gamma_gain.gain = scene::Vec3{1.1F, 1.0F, 0.9F};
+            out[1].push_back(lgg);
+            out[1].push_back(effect(72U, scene::EffectKind::ContrastPivot));
+            out[1].push_back(effect(73U, scene::EffectKind::WhiteBalance));
+            scene::EffectInstance curve = effect(74U, scene::EffectKind::Curves);
+            curve.curves.red = curve.curves.master;
+            if (const auto normal = scene::normalized_curves(curve.curves)) {
+              curve.curves = *normal;
+            }
+            out[2].push_back(curve);
+            out[2].push_back(effect(75U, scene::EffectKind::ColorMatrix));
+            return out;
+          }();
+      input.set_mouse_position(hover_x, hover_y);
+      input.set_mouse_button(gui::MouseButton::Left, false);
+      ctx.new_frame(1.0);
+      ctx.panel(window, ctx.theme().background);
+      const float column_width = (logical_width - 24.0F) / 3.0F;
+      for (std::size_t column = 0U; column < columns.size(); ++column) {
+        static_cast<void>(grading_panels[column].draw(
+            ctx,
+            gui::Rect{6.0F + static_cast<float>(column) * (column_width + 6.0F),
+                      6.0F, column_width, logical_height - 12.0F},
+            graded_layer, columns[column]));
+      }
+      ctx.draw_overlays(window);
       continue;
     }
     if (view == "history" || view == "history-armed") {

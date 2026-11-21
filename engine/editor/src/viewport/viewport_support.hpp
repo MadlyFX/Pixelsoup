@@ -71,11 +71,11 @@ void wire_box(gui::UiDrawList& list, const gui::Rect& image,
 // view, the upright grid with Y (green). Each line is drawn in
 // pieces so the part in front of the camera still shows when the camera
 // stands on the grid. Returns the spacing, for the readout.
-float draw_grid(gui::UiDrawList& list, const gui::Rect& image,
-                const scene::Scene& view);
+float draw_grid(gui::UiDrawList& list, const gui::Theme& theme,
+                const gui::Rect& image, const scene::Scene& view);
 
-void draw_camera_overlay(gui::UiDrawList& list, const gui::Rect& image,
-                         const scene::Scene& view,
+void draw_camera_overlay(gui::UiDrawList& list, const gui::Theme& theme,
+                         const gui::Rect& image, const scene::Scene& view,
                          const scene::Camera& camera, bool selected = false);
 
 // The physical camera on the volume, drawn where the tracker says it is.

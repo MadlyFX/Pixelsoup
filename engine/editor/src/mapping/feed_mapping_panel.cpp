@@ -67,7 +67,7 @@ gui::Rect feed_map_screen_rect(const gui::Rect &fitted_canvas,
 std::string feed_output_identity(core::u32 node_index) {
   std::array<char, 64U> text{};
   const int length = std::snprintf(
-      text.data(), text.size(), "FEED %02u  FEED INDEX %u",
+      text.data(), text.size(), "Feed %02u  feed index %u",
       node_index + 1U, node_index);
   return std::string{text.data(),
                      static_cast<std::size_t>(std::max(length, 0))};
@@ -77,7 +77,7 @@ std::string feed_runtime_binding(core::u32 node_index) {
   std::array<char, 96U> text{};
   const int length = std::snprintf(
       text.data(), text.size(),
-      "ASSIGN IN HARDWARE MAP  |  FEED INDEX %u", node_index);
+      "Assign in Hardware Map  |  feed index %u", node_index);
   return std::string{text.data(),
                      static_cast<std::size_t>(std::max(length, 0))};
 }
@@ -257,7 +257,7 @@ bool FeedMappingPanel::begin_frame(Frame &f) {
   const bool valid_selection =
       selected_map_node_.has_value() &&
       feed_map.map_node(*selected_map_node_) != nullptr;
-  title(ctx, bounds, "FEED MAPPING", {});
+  title(ctx, bounds, "Feed mapping", {});
   {
     // Build from hardware sits at the right of the title, the status left
     // of it.
@@ -280,8 +280,8 @@ bool FeedMappingPanel::begin_frame(Frame &f) {
                           build_width, title_height - 6.0F};
     if (!valid_selection) {
       const std::string_view status = feed_map.maps.empty()
-                                          ? std::string_view{"NOT CONFIGURED"}
-                                          : std::string_view{"CONFIGURED"};
+                                          ? std::string_view{"Not configured"}
+                                          : std::string_view{"Configured"};
       const float status_width = ctx.font_width(status);
       ctx.label(gui::Rect{build.x - status_width - 10.0F, header.y,
                           status_width, header.height},

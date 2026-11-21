@@ -65,7 +65,7 @@ gui::Rect action_rule(gui::Rect action, float inset) noexcept {
     core::u32 window_index, core::u32 viewport_ordinal) {
   std::array<char, 48U> text{};
   const int length = std::snprintf(
-      text.data(), text.size(), "WINDOW %02u  |  VIEWPORT %02u",
+      text.data(), text.size(), "Window %02u  |  viewport %02u",
       window_index + 1U, viewport_ordinal);
   return std::string{text.data(),
                      static_cast<std::size_t>(std::max(length, 0))};
@@ -82,7 +82,7 @@ gui::Rect action_rule(gui::Rect action, float inset) noexcept {
 
 [[nodiscard]] std::string feed_viewport_short_name(core::u32 viewport_ordinal) {
   std::array<char, 24U> text{};
-  const int length = std::snprintf(text.data(), text.size(), "VIEWPORT %02u",
+  const int length = std::snprintf(text.data(), text.size(), "Viewport %02u",
                                    viewport_ordinal);
   return std::string{text.data(),
                      static_cast<std::size_t>(std::max(length, 0))};
@@ -96,8 +96,8 @@ gui::Rect action_rule(gui::Rect action, float inset) noexcept {
 
 [[nodiscard]] std::string feed_row_details(const output::OutputMap &map) {
   const std::string domain{
-      map.projection == output::FeedProjection::PlanarSurface ? "PHYSICAL  "
-                                                               : "CANVAS  "};
+      map.projection == output::FeedProjection::PlanarSurface ? "Physical  "
+                                                               : "Canvas  "};
   return domain + feed_dimensions(map.viewport);
 }
 
@@ -217,7 +217,7 @@ reordered(const std::vector<doc::NodeId> &nodes, doc::NodeId moved,
 
 [[nodiscard]] std::string mesh_source_status(std::string_view source) {
   if (source.empty()) {
-    return "NO UV MESH SELECTED";
+    return "No UV mesh selected";
   }
   const std::filesystem::path path{source};
   const std::string filename = path.filename().string();

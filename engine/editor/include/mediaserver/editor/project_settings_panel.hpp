@@ -113,6 +113,9 @@ struct ProjectSettingsState final {
   ColorStatus color_status{ColorStatus::Ready};
   bool bake_running{};
   std::string bake_status;
+  // The baked lighting no longer matches the scene's static inputs, so
+  // bake_status is a warning to act on before publishing.
+  bool bake_stale{};
   doc::NodeId reflection_anchor{};
   // Program is a published revision drawn with renderer settings other than
   // these; the next PUBLISH carries these to Program.

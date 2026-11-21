@@ -70,7 +70,7 @@ SelectionSetPanelFrame SelectionSetsPanel::draw(
   static_cast<void>(ctx.text_field(gui::ui_id(id_, "selection-set.new-name"),
                                    new_name_bounds, new_name_));
   if (action_button(ctx, gui::ui_id(id_, "selection-set.save-new"), save_bounds,
-                    "SAVE NEW",
+                    "Save new",
                     authoring_enabled && scene_selection_count != 0U &&
                         valid_name(new_name_))) {
     frame.intent = SelectionSetPanelIntent{
@@ -83,7 +83,7 @@ SelectionSetPanelFrame SelectionSetsPanel::draw(
   if (sets.empty()) {
     gui::Rect first = list;
     ctx.label(gui::inset(gui::cut_top(first, row_height), text_inset, 0.0F),
-              "NO SAVED SETS", ctx.theme().text_muted);
+              "No saved sets", ctx.theme().text_muted);
   }
   const bool pointer_in_list = list.contains(ctx.pointer_x(), ctx.pointer_y());
   for (std::size_t row_index = 0U; row_index < sets.size(); ++row_index) {
@@ -106,9 +106,9 @@ SelectionSetPanelFrame SelectionSetsPanel::draw(
     ctx.label(gui::cut_left(text, row.width * 0.55F - text_inset), set.name,
               set.node == selected_set ? ctx.theme().text
                                        : ctx.theme().text_muted);
-    std::string count = std::to_string(set.member_count) + " MEMBERS";
+    std::string count = std::to_string(set.member_count) + " members";
     if (set.missing_count != 0U) {
-      count += " / " + std::to_string(set.missing_count) + " MISSING";
+      count += " / " + std::to_string(set.missing_count) + " missing";
     }
     ctx.label(text, count,
               set.missing_count == 0U ? ctx.theme().text_muted
@@ -148,7 +148,7 @@ SelectionSetPanelFrame SelectionSetsPanel::draw(
                                      edit_bounds, edit_name_));
   } else {
     ctx.panel(edit_bounds, ctx.theme().track);
-    ctx.label(edit_bounds, "NO SET SELECTED", ctx.theme().text_muted);
+    ctx.label(edit_bounds, "No set selected", ctx.theme().text_muted);
   }
 
   constexpr std::size_t action_count = 4U;
@@ -156,24 +156,24 @@ SelectionSetPanelFrame SelectionSetsPanel::draw(
     return gui::column(actions, index, action_count, pad);
   };
   if (action_button(
-          ctx, gui::ui_id(id_, "selection-set.replace"), button_bounds(0U), "REPLACE",
+          ctx, gui::ui_id(id_, "selection-set.replace"), button_bounds(0U), "Replace",
           authoring_enabled && selected_set && scene_selection_count != 0U)) {
     frame.intent = SelectionSetPanelIntent{
         SelectionSetPanelAction::ReplaceMembers, selected_set, {}};
   }
   if (action_button(ctx, gui::ui_id(id_, "selection-set.recall"), button_bounds(1U),
-                    "RECALL", static_cast<bool>(selected_set))) {
+                    "Recall", static_cast<bool>(selected_set))) {
     frame.intent = SelectionSetPanelIntent{
         SelectionSetPanelAction::Recall, selected_set, {}};
   }
   if (action_button(
-          ctx, gui::ui_id(id_, "selection-set.rename"), button_bounds(2U), "RENAME",
+          ctx, gui::ui_id(id_, "selection-set.rename"), button_bounds(2U), "Rename",
           authoring_enabled && selected_set && valid_name(edit_name_))) {
     frame.intent = SelectionSetPanelIntent{SelectionSetPanelAction::Rename,
                                            selected_set, edit_name_};
   }
   if (action_button(ctx, gui::ui_id(id_, "selection-set.delete"), button_bounds(3U),
-                    "DELETE",
+                    "Delete",
                     authoring_enabled && static_cast<bool>(selected_set))) {
     frame.intent = SelectionSetPanelIntent{
         SelectionSetPanelAction::Delete, selected_set, {}};

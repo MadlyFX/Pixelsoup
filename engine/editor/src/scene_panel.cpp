@@ -367,7 +367,7 @@ ScenePanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
         draw_kind_icon(ctx, ElementKind::Environment,
                        scene::LocalLightKind::Point, icon_x,
                        row.y + row.height * 0.5F,
-                       element_kind_color(ElementKind::Environment));
+                       element_kind_color(ctx.theme(), ElementKind::Environment));
       } else {
         // The renderer: a gear-like cog, drawn as a ring and teeth.
         const float cx = icon_x;
@@ -502,7 +502,7 @@ ScenePanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
         }
       }
     }
-    const gui::UiColor kind_tint = element_kind_color(element);
+    const gui::UiColor kind_tint = element_kind_color(ctx.theme(), element);
     draw_element_icon(ctx, element, icon_x, centre_y,
                       element.effective_visible ? kind_tint
                                                 : with_alpha(kind_tint, 0.4F));

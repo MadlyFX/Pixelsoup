@@ -90,7 +90,7 @@ PreferencesFrame PreferencesPanel::draw(gui::UiContext &ctx,
   }
   const gui::Metrics &m = ctx.theme().metrics;
   const ModalCard modal =
-      begin_modal(ctx, bounds, preferences_card_height, "PREFERENCES");
+      begin_modal(ctx, bounds, preferences_card_height, "Preferences");
 
   // An empty field shows what belongs in it, until it has the keyboard.
   const auto hint = [&](gui::UiId id, const gui::Rect &field,
@@ -140,7 +140,7 @@ PreferencesFrame PreferencesPanel::draw(gui::UiContext &ctx,
          draft_.render_node_password ? "Set - type to replace" : "None");
     const bool clearable = draft_.render_node_password;
     if (preferences_button(ctx, gui::ui_id(id_, "preferences.render-node-password.clear"),
-                           clear, "CLEAR", clearable)) {
+                           clear, "Clear", clearable)) {
       password_draft_.clear();
       password_edited_ = true;
       draft_.render_node_password = false;
@@ -189,7 +189,7 @@ PreferencesFrame PreferencesPanel::draw(gui::UiContext &ctx,
                 "Next to each source", ctx.theme().text_muted);
     }
     if (preferences_button(ctx, gui::ui_id(id_, "preferences.proxy.browse"), browse,
-                           "BROWSE", custom_folder_enabled)) {
+                           "Browse", custom_folder_enabled)) {
       result.browse_proxy_cache = draft_.proxy_cache_directory;
     }
   }
@@ -254,10 +254,10 @@ PreferencesFrame PreferencesPanel::draw(gui::UiContext &ctx,
       Priority value;
     };
     constexpr std::array<PriorityChoice, 3U> priorities{{
-        {"preferences.proxy.priority.background", "BACKGROUND",
+        {"preferences.proxy.priority.background", "Background",
          Priority::Background},
-        {"preferences.proxy.priority.balanced", "BALANCED", Priority::Balanced},
-        {"preferences.proxy.priority.fast", "FAST", Priority::Fast},
+        {"preferences.proxy.priority.balanced", "Balanced", Priority::Balanced},
+        {"preferences.proxy.priority.fast", "Fast", Priority::Fast},
     }};
     const gui::FormRow row = form.row();
     ctx.label(row.label, "Transcode priority", ctx.theme().text);
@@ -275,7 +275,7 @@ PreferencesFrame PreferencesPanel::draw(gui::UiContext &ctx,
   {
     const gui::FormRow row = form.row();
     result.clear_proxy_cache = preferences_button(
-        ctx, gui::ui_id(id_, "preferences.proxy.clear"), row.label, "CLEAR CACHE",
+        ctx, gui::ui_id(id_, "preferences.proxy.clear"), row.label, "Clear cache",
         true);
     ctx.label(gui::inset(row.field, gui::Padding{m.gap, 0.0F, 0.0F, 0.0F}),
               "Clears the cache currently in use, not this unsaved draft.",
@@ -293,10 +293,10 @@ PreferencesFrame PreferencesPanel::draw(gui::UiContext &ctx,
     core::u32 read_ahead;
   };
   constexpr std::array<BufferPreset, 4U> presets{{
-      {"low", "LOW LATENCY", 3U, 3U},
-      {"balanced", "BALANCED", 8U, 8U},
-      {"smooth", "SMOOTH", 12U, 12U},
-      {"reliable", "RELIABLE", 24U, 24U},
+      {"low", "Low latency", 3U, 3U},
+      {"balanced", "Balanced", 8U, 8U},
+      {"smooth", "Smooth", 12U, 12U},
+      {"reliable", "Reliable", 24U, 24U},
   }};
   const gui::Rect preset_row = form.control();
   for (std::size_t index = 0U; index < presets.size(); ++index) {
@@ -371,9 +371,9 @@ PreferencesFrame PreferencesPanel::draw(gui::UiContext &ctx,
   static_cast<void>(gui::cut_right(buttons, m.gap));
   const gui::Rect cancel_button = gui::cut_right(buttons, m.button_width);
   const bool cancelled = preferences_button(
-      ctx, gui::ui_id(id_, "preferences.cancel"), cancel_button, "CANCEL", true);
+      ctx, gui::ui_id(id_, "preferences.cancel"), cancel_button, "Cancel", true);
   const bool saved = preferences_button(ctx, gui::ui_id(id_, "preferences.save"),
-                                        save_button, "SAVE", changed);
+                                        save_button, "Save", changed);
   ctx.tooltip(save_button,
               "Saved on this machine only, never in a project. Most settings "
               "apply the next time this program starts.");

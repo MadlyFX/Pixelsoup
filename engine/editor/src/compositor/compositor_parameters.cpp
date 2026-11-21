@@ -101,7 +101,7 @@ void CompositorPanel::draw_parameters(Frame &f) {
     for (const std::string_view label :
          compositor_parameter_labels(parameter_node->kind)) {
       widest_label =
-          std::max(widest_label, ctx.font_width(gui::sentence_case(label)));
+          std::max(widest_label, ctx.font_width(label));
     }
     constexpr float minimum_field_width = 84.0F;
     const float inline_label_width = std::max(60.0F, widest_label + 12.0F);
@@ -112,7 +112,7 @@ void CompositorPanel::draw_parameters(Frame &f) {
     ctx.push_clip(parameter_body);
     // One labelled field row; returns where the field goes.
     const auto next_field = [&](std::string_view label) {
-      const std::string shown = gui::sentence_case(label);
+      const std::string_view shown = label;
       if (stacked_labels) {
         ctx.label(rows.next(stacked_label_height, 0.0F), shown,
                   ctx.theme().text_muted);
@@ -145,7 +145,7 @@ void CompositorPanel::draw_parameters(Frame &f) {
                                      : ctx.theme().text_muted);
       ctx.label(gui::Rect{row.x + 21.0F, row.y,
                           std::max(row.width - 25.0F, 0.0F), row.height},
-                gui::sentence_case(title),
+                title,
                 interaction.hovered ? ctx.theme().text : ctx.theme().text_muted);
       return open;
     };
@@ -256,8 +256,10 @@ void CompositorPanel::draw_parameters(Frame &f) {
                                   std::string_view off_text) {
       const gui::Rect button = next_field(label);
       const gui::Interaction pressed = ctx.grab(field_id(property), button);
-      ctx.panel(button, pressed.hovered ? ctx.theme().widget_hover
-                                        : ctx.theme().widget);
+      ctx.rounded(button,
+                  pressed.hovered ? ctx.theme().widget_hover
+                                  : ctx.theme().widget,
+                  ctx.theme().radius_small);
       ctx.label(gui::Rect{button.x + 6.0F, button.y,
                           std::max(button.width - 6.0F, 0.0F), button.height},
                 on ? on_text : off_text,
@@ -320,7 +322,7 @@ void CompositorPanel::draw_parameters(Frame &f) {
       const auto *parameters = std::get_if<compositor::BrightnessParameters>(
           &parameter_node->parameters);
       if (parameters != nullptr) {
-        scalar_field("AMOUNT", CompositorProperty::BrightnessAmount,
+        scalar_field("Amount", CompositorProperty::BrightnessAmount,
                      parameters->amount, 0.01, 0.0F, compositor::max_brightness,
                      2);
       }
@@ -330,7 +332,7 @@ void CompositorPanel::draw_parameters(Frame &f) {
       const auto *parameters = std::get_if<compositor::SaturationParameters>(
           &parameter_node->parameters);
       if (parameters != nullptr) {
-        scalar_field("AMOUNT", CompositorProperty::SaturationAmount,
+        scalar_field("Amount", CompositorProperty::SaturationAmount,
                      parameters->amount, 0.01, 0.0F, compositor::max_saturation,
                      2);
       }
@@ -351,35 +353,35 @@ void CompositorPanel::draw_parameters(Frame &f) {
             if (!section(title, section_bit)) {
               return;
             }
-            scalar_field("IN BLACK", properties[0U], channel.input_black,
+            scalar_field("In black", properties[0U], channel.input_black,
                          0.005, 0.0F,
                          std::max(channel.input_white - 0.0001F, 0.0F), 3);
-            scalar_field("IN WHITE", properties[1U], channel.input_white,
+            scalar_field("In white", properties[1U], channel.input_white,
                          0.005, std::min(channel.input_black + 0.0001F, 1.0F),
                          1.0F, 3);
-            scalar_field("GAMMA", properties[2U], channel.gamma, 0.01,
+            scalar_field("Gamma", properties[2U], channel.gamma, 0.01,
                          scene::min_levels_gamma, scene::max_levels_gamma, 3);
-            scalar_field("OUT BLACK", properties[3U], channel.output_black,
+            scalar_field("Out black", properties[3U], channel.output_black,
                          0.005, 0.0F, 1.0F, 3);
-            scalar_field("OUT WHITE", properties[4U], channel.output_white,
+            scalar_field("Out white", properties[4U], channel.output_white,
                          0.005, 0.0F, 1.0F, 3);
           };
       channel_fields(
-          "MASTER", levels_master_section, parameters->master,
+          "Master", levels_master_section, parameters->master,
           {Property::LevelsMasterInputBlack, Property::LevelsMasterInputWhite,
            Property::LevelsMasterGamma, Property::LevelsMasterOutputBlack,
            Property::LevelsMasterOutputWhite});
-      channel_fields("RED", levels_red_section, parameters->red,
+      channel_fields("Red", levels_red_section, parameters->red,
                      {Property::LevelsRedInputBlack,
                       Property::LevelsRedInputWhite, Property::LevelsRedGamma,
                       Property::LevelsRedOutputBlack,
                       Property::LevelsRedOutputWhite});
       channel_fields(
-          "GREEN", levels_green_section, parameters->green,
+          "Green", levels_green_section, parameters->green,
           {Property::LevelsGreenInputBlack, Property::LevelsGreenInputWhite,
            Property::LevelsGreenGamma, Property::LevelsGreenOutputBlack,
            Property::LevelsGreenOutputWhite});
-      channel_fields("BLUE", levels_blue_section, parameters->blue,
+      channel_fields("Blue", levels_blue_section, parameters->blue,
                      {Property::LevelsBlueInputBlack,
                       Property::LevelsBlueInputWhite, Property::LevelsBlueGamma,
                       Property::LevelsBlueOutputBlack,
@@ -407,19 +409,19 @@ void CompositorPanel::draw_parameters(Frame &f) {
             scalar_field(blue, properties[2U], value.z, speed, minimum, maximum,
                          3);
           };
-      channel_fields("LIFT", parameters->lift,
+      channel_fields("Lift", parameters->lift,
                      {Property::LiftGammaGainLiftR,
                       Property::LiftGammaGainLiftG,
                       Property::LiftGammaGainLiftB},
                      0.005, scene::min_lift_gamma_gain_lift,
                      scene::max_lift_gamma_gain_lift);
-      channel_fields("GAMMA", parameters->gamma,
+      channel_fields("Gamma", parameters->gamma,
                      {Property::LiftGammaGainGammaR,
                       Property::LiftGammaGainGammaG,
                       Property::LiftGammaGainGammaB},
                      0.01, scene::min_lift_gamma_gain_gamma,
                      scene::max_lift_gamma_gain_gamma);
-      channel_fields("GAIN", parameters->gain,
+      channel_fields("Gain", parameters->gain,
                      {Property::LiftGammaGainGainR,
                       Property::LiftGammaGainGainG,
                       Property::LiftGammaGainGainB},
@@ -431,11 +433,11 @@ void CompositorPanel::draw_parameters(Frame &f) {
       const auto *parameters = std::get_if<compositor::ContrastPivotParameters>(
           &parameter_node->parameters);
       if (parameters != nullptr) {
-        scalar_field("CONTRAST", CompositorProperty::ContrastPivotContrast,
+        scalar_field("Contrast", CompositorProperty::ContrastPivotContrast,
                      parameters->contrast, 0.01,
                      scene::min_contrast_pivot_contrast,
                      scene::max_contrast_pivot_contrast, 3);
-        scalar_field("PIVOT", CompositorProperty::ContrastPivotPivot,
+        scalar_field("Pivot", CompositorProperty::ContrastPivotPivot,
                      parameters->pivot, 0.005, scene::min_contrast_pivot_pivot,
                      scene::max_contrast_pivot_pivot, 3);
       }
@@ -463,18 +465,18 @@ void CompositorPanel::draw_parameters(Frame &f) {
           Property::ColorMatrixOffsetB,
       }};
       constexpr std::array<std::string_view, 12U> labels{{
-          "RED FROM R",
-          "RED FROM G",
-          "RED FROM B",
-          "GREEN FROM R",
-          "GREEN FROM G",
-          "GREEN FROM B",
-          "BLUE FROM R",
-          "BLUE FROM G",
-          "BLUE FROM B",
-          "RED OFFSET",
-          "GREEN OFFSET",
-          "BLUE OFFSET",
+          "Red from R",
+          "Red from G",
+          "Red from B",
+          "Green from R",
+          "Green from G",
+          "Green from B",
+          "Blue from R",
+          "Blue from G",
+          "Blue from B",
+          "Red offset",
+          "Green offset",
+          "Blue offset",
       }};
       const std::array<float, 12U> values{{
           parameters->matrix[0U],
@@ -501,12 +503,12 @@ void CompositorPanel::draw_parameters(Frame &f) {
       const auto *parameters = std::get_if<compositor::WhiteBalanceParameters>(
           &parameter_node->parameters);
       if (parameters != nullptr) {
-        scalar_field("TEMPERATURE K",
+        scalar_field("Temperature K",
                      CompositorProperty::WhiteBalanceTemperatureKelvin,
                      parameters->temperature_kelvin, 25.0,
                      scene::min_white_balance_temperature_kelvin,
                      scene::max_white_balance_temperature_kelvin, 0);
-        scalar_field("TINT", CompositorProperty::WhiteBalanceTint,
+        scalar_field("Tint", CompositorProperty::WhiteBalanceTint,
                      parameters->tint, 0.01, scene::min_white_balance_tint,
                      scene::max_white_balance_tint, 3);
       }
@@ -537,15 +539,19 @@ void CompositorPanel::draw_parameters(Frame &f) {
           reset);
       const gui::Interaction add_it = ctx.grab(
           gui::ui_id(id_, "compositor.curves.add", parameter_node->node.value()), add);
-      ctx.panel(reset, reset_it.hovered ? ctx.theme().widget_hover
-                                        : ctx.theme().widget);
-      ctx.panel(add,
-                add_it.hovered ? ctx.theme().widget_hover : ctx.theme().widget);
-      ctx.label(reset, "RESET",
+      ctx.rounded(reset,
+                  reset_it.hovered ? ctx.theme().widget_hover
+                                   : ctx.theme().widget,
+                  ctx.theme().radius);
+      ctx.rounded(add,
+                  add_it.hovered ? ctx.theme().widget_hover
+                                 : ctx.theme().widget,
+                  ctx.theme().radius);
+      ctx.label(reset, "Reset",
                 reset_it.hovered ? ctx.theme().accent : ctx.theme().text_muted);
       const bool can_add =
           parameters->master.points.size() < scene::max_curve_control_points;
-      ctx.label(add, "+ MASTER POINT",
+      ctx.label(add, "+ Master point",
                 add_it.hovered && can_add ? ctx.theme().accent
                                           : ctx.theme().text_muted);
       if (reset_it.clicked) {
@@ -615,8 +621,8 @@ void CompositorPanel::draw_parameters(Frame &f) {
             }
           }
         };
-        point_field("LAST POINT X", true, current.x, minimum_x, maximum_x, 1U);
-        point_field("LAST POINT Y", false, current.y, 0.0F, 1.0F, 2U);
+        point_field("Last point X", true, current.x, minimum_x, maximum_x, 1U);
+        point_field("Last point Y", false, current.y, 0.0F, 1.0F, 2U);
       }
       break;
     }
@@ -626,19 +632,19 @@ void CompositorPanel::draw_parameters(Frame &f) {
       if (parameters == nullptr) {
         break;
       }
-      scalar_field("AMOUNT", CompositorProperty::FilmGrainAmount,
+      scalar_field("Amount", CompositorProperty::FilmGrainAmount,
                    parameters->amount, 0.005, scene::min_film_grain_amount,
                    scene::max_film_grain_amount, 3);
-      scalar_field("PIXEL SCALE", CompositorProperty::FilmGrainPixelScale,
+      scalar_field("Pixel scale", CompositorProperty::FilmGrainPixelScale,
                    parameters->pixel_scale, 0.25,
                    scene::min_film_grain_pixel_scale,
                    scene::max_film_grain_pixel_scale, 2);
-      scalar_field("CHROMA", CompositorProperty::FilmGrainChromaRatio,
+      scalar_field("Chroma", CompositorProperty::FilmGrainChromaRatio,
                    parameters->chroma_ratio, 0.005,
                    scene::min_film_grain_chroma_ratio,
                    scene::max_film_grain_chroma_ratio, 3);
 
-      const gui::Rect seed_field = next_field("SEED");
+      const gui::Rect seed_field = next_field("Seed");
       double authored_seed{};
       NumberFieldEdit seed_edit{};
       const gui::UiId seed_id = field_id(CompositorProperty::FilmGrainSeed);
@@ -657,14 +663,16 @@ void CompositorPanel::draw_parameters(Frame &f) {
         }
       }
 
-      const gui::Rect mode_button = next_field("MODE");
+      const gui::Rect mode_button = next_field("Mode");
       const gui::UiId mode_id = field_id(CompositorProperty::FilmGrainMode);
       const gui::Interaction mode_it = ctx.grab(mode_id, mode_button);
-      ctx.panel(mode_button, mode_it.hovered ? ctx.theme().widget_hover
-                                             : ctx.theme().widget);
+      ctx.rounded(mode_button,
+                  mode_it.hovered ? ctx.theme().widget_hover
+                                  : ctx.theme().widget,
+                  ctx.theme().radius_small);
       ctx.label(mode_button,
                 parameters->mode == scene::FilmGrainMode::RGB ? "RGB"
-                                                              : "MONOCHROME",
+                                                              : "Monochrome",
                 mode_it.hovered ? ctx.theme().accent : ctx.theme().text);
       if (mode_it.clicked) {
         const core::u32 value =
@@ -683,24 +691,24 @@ void CompositorPanel::draw_parameters(Frame &f) {
       }
       // The colour being keyed out, as a well above its three channels.
       colour_well_field(
-          ctx, next_field("KEY COLOUR"), parameter_node->node, 0U,
+          ctx, next_field("Key colour"), parameter_node->node, 0U,
           gui::UiColor{parameters->key_color.x, parameters->key_color.y,
                        parameters->key_color.z, 1.0F},
           {CompositorProperty::ChromaKeyRed, CompositorProperty::ChromaKeyGreen,
            CompositorProperty::ChromaKeyBlue},
           frame);
-      scalar_field("KEY RED", CompositorProperty::ChromaKeyRed,
+      scalar_field("Key red", CompositorProperty::ChromaKeyRed,
                    parameters->key_color.x, 0.005, 0.0F, 1.0F, 3);
-      scalar_field("KEY GREEN", CompositorProperty::ChromaKeyGreen,
+      scalar_field("Key green", CompositorProperty::ChromaKeyGreen,
                    parameters->key_color.y, 0.005, 0.0F, 1.0F, 3);
-      scalar_field("KEY BLUE", CompositorProperty::ChromaKeyBlue,
+      scalar_field("Key blue", CompositorProperty::ChromaKeyBlue,
                    parameters->key_color.z, 0.005, 0.0F, 1.0F, 3);
-      scalar_field("TOLERANCE", CompositorProperty::ChromaKeyTolerance,
+      scalar_field("Tolerance", CompositorProperty::ChromaKeyTolerance,
                    parameters->tolerance, 0.005, 0.0F, 1.0F, 3);
-      scalar_field("SOFTNESS", CompositorProperty::ChromaKeySoftness,
+      scalar_field("Softness", CompositorProperty::ChromaKeySoftness,
                    parameters->softness, 0.005, 0.0F, 1.0F, 3);
       // Whole pixels either way: positive grows the matte, negative shrinks it.
-      const gui::Rect edge_field = next_field("EDGE PX");
+      const gui::Rect edge_field = next_field("Edge px");
       double authored_edge{};
       NumberFieldEdit edge_edit{};
       const gui::UiId edge_id = field_id(CompositorProperty::ChromaKeyEdgePx);
@@ -719,9 +727,9 @@ void CompositorPanel::draw_parameters(Frame &f) {
           record_nudge(CompositorProperty::ChromaKeyEdgePx, edge_id, edge_edit);
         }
       }
-      scalar_field("SPILL", CompositorProperty::ChromaKeySpill,
+      scalar_field("Spill", CompositorProperty::ChromaKeySpill,
                    parameters->spill_suppression, 0.005, 0.0F, 1.0F, 3);
-      scalar_field("MIX", CompositorProperty::ChromaKeyMix, parameters->mix,
+      scalar_field("Mix", CompositorProperty::ChromaKeyMix, parameters->mix,
                    0.005, 0.0F, 1.0F, 3);
       break;
     }
@@ -732,19 +740,19 @@ void CompositorPanel::draw_parameters(Frame &f) {
         break;
       }
       // Each threshold stops at the other, so the range never turns over.
-      scalar_field("LOW", CompositorProperty::LumaKeyLow,
+      scalar_field("Low", CompositorProperty::LumaKeyLow,
                    parameters->low_threshold, 0.005, 0.0F,
                    parameters->high_threshold, 3);
-      scalar_field("HIGH", CompositorProperty::LumaKeyHigh,
+      scalar_field("High", CompositorProperty::LumaKeyHigh,
                    parameters->high_threshold, 0.005,
                    parameters->low_threshold, 1.0F, 3);
-      scalar_field("LOW SOFTNESS", CompositorProperty::LumaKeyLowSoftness,
+      scalar_field("Low softness", CompositorProperty::LumaKeyLowSoftness,
                    parameters->low_softness, 0.005, 0.0F, 1.0F, 3);
-      scalar_field("HIGH SOFTNESS", CompositorProperty::LumaKeyHighSoftness,
+      scalar_field("High softness", CompositorProperty::LumaKeyHighSoftness,
                    parameters->high_softness, 0.005, 0.0F, 1.0F, 3);
-      switch_field("MATTE", CompositorProperty::LumaKeyInvert,
-                   parameters->invert, "INVERTED", "NORMAL");
-      scalar_field("MIX", CompositorProperty::LumaKeyMix, parameters->mix,
+      switch_field("Matte", CompositorProperty::LumaKeyInvert,
+                   parameters->invert, "Inverted", "Normal");
+      scalar_field("Mix", CompositorProperty::LumaKeyMix, parameters->mix,
                    0.005, 0.0F, 1.0F, 3);
       break;
     }
@@ -754,20 +762,20 @@ void CompositorPanel::draw_parameters(Frame &f) {
       if (parameters == nullptr) {
         break;
       }
-      switch_field("MODE", CompositorProperty::MatteMode,
-                   parameters->mode == compositor::MatteMode::Luma, "LUMA",
-                   "ALPHA");
-      switch_field("MATTE", CompositorProperty::MatteInvert,
-                   parameters->invert, "INVERTED", "NORMAL");
-      switch_field("CLAMP INPUT", CompositorProperty::MatteClampInput,
-                   parameters->clamp_input, "ON", "OFF");
+      switch_field("Mode", CompositorProperty::MatteMode,
+                   parameters->mode == compositor::MatteMode::Luma, "Luma",
+                   "Alpha");
+      switch_field("Matte", CompositorProperty::MatteInvert,
+                   parameters->invert, "Inverted", "Normal");
+      switch_field("Clamp input", CompositorProperty::MatteClampInput,
+                   parameters->clamp_input, "ON", "Off");
       break;
     }
     case compositor::NodeKind::Blur: {
       const auto *parameters =
           std::get_if<compositor::BlurParameters>(&parameter_node->parameters);
       if (parameters != nullptr) {
-        scalar_field("RADIUS", CompositorProperty::BlurRadius,
+        scalar_field("Radius", CompositorProperty::BlurRadius,
                      parameters->radius, 0.10, 0.0F,
                      compositor::max_blur_radius, 1);
       }
@@ -777,10 +785,10 @@ void CompositorPanel::draw_parameters(Frame &f) {
       const auto *parameters = std::get_if<compositor::BoxBlurParameters>(
           &parameter_node->parameters);
       if (parameters != nullptr) {
-        unsigned_field("RADIUS PX", CompositorProperty::BoxBlurRadius,
+        unsigned_field("Radius px", CompositorProperty::BoxBlurRadius,
                        parameters->radius_px, 1.0, 0U,
                        compositor::max_box_blur_radius);
-        unsigned_field("PASSES", CompositorProperty::BoxBlurPasses,
+        unsigned_field("Passes", CompositorProperty::BoxBlurPasses,
                        parameters->passes, 1.0, 1U,
                        compositor::max_box_blur_passes);
       }
@@ -793,11 +801,11 @@ void CompositorPanel::draw_parameters(Frame &f) {
       if (parameters == nullptr) {
         break;
       }
-      scalar_field("LENGTH PX", CompositorProperty::DirectionalBlurLength,
+      scalar_field("Length px", CompositorProperty::DirectionalBlurLength,
                    parameters->length_px, 0.10, 0.0F,
                    compositor::max_directional_blur_length, 2);
 
-      const gui::Rect field = next_field("ANGLE TURNS");
+      const gui::Rect field = next_field("Angle turns");
       double authored{};
       NumberFieldEdit edit{};
       const CompositorProperty property =
@@ -827,7 +835,7 @@ void CompositorPanel::draw_parameters(Frame &f) {
         break;
       }
 
-      const gui::Rect count_field = next_field("COUNT");
+      const gui::Rect count_field = next_field("Count");
       double authored_count = 0.0;
       NumberFieldEdit count_edit{};
       const gui::UiId count_id = field_id(CompositorProperty::RadialCount);
@@ -847,15 +855,15 @@ void CompositorPanel::draw_parameters(Frame &f) {
         }
       }
 
-      scalar_field("RADIUS", CompositorProperty::RadialRadius,
+      scalar_field("Radius", CompositorProperty::RadialRadius,
                    parameters->radius, 0.05, 0.0F,
                    compositor::max_spatial_extent, 2);
-      scalar_field("START", CompositorProperty::RadialStartAngleTurns,
+      scalar_field("Start", CompositorProperty::RadialStartAngleTurns,
                    parameters->start_angle, 0.001,
                    -compositor::max_spatial_extent,
                    compositor::max_spatial_extent, 3);
 
-      const gui::Rect center_row = next_field("CENTER");
+      const gui::Rect center_row = next_field("Center");
       const float gap = 4.0F;
       const float available = std::max(center_row.width - gap, 0.0F);
       const float field_width = available * 0.5F;
@@ -896,7 +904,7 @@ void CompositorPanel::draw_parameters(Frame &f) {
       if (parameters == nullptr) {
         break;
       }
-      if (section("POSITION", led_car_position_section)) {
+      if (section("Position", led_car_position_section)) {
         scalar_field("X", CompositorProperty::LedCarPositionX,
                      parameters->position.x, 0.05,
                      -compositor::max_spatial_extent,
@@ -910,35 +918,35 @@ void CompositorPanel::draw_parameters(Frame &f) {
                      -compositor::max_spatial_extent,
                      compositor::max_spatial_extent, 2);
       }
-      if (section("ROTATION (TURNS)", led_car_rotation_section)) {
-        scalar_field("YAW", CompositorProperty::LedCarYawTurns,
+      if (section("Rotation (turns)", led_car_rotation_section)) {
+        scalar_field("Yaw", CompositorProperty::LedCarYawTurns,
                      parameters->yaw, 0.001, -compositor::max_spatial_extent,
                      compositor::max_spatial_extent, 3);
-        scalar_field("PITCH", CompositorProperty::LedCarPitchTurns,
+        scalar_field("Pitch", CompositorProperty::LedCarPitchTurns,
                      parameters->pitch, 0.001, -compositor::max_spatial_extent,
                      compositor::max_spatial_extent, 3);
-        scalar_field("ROLL", CompositorProperty::LedCarRollTurns,
+        scalar_field("Roll", CompositorProperty::LedCarRollTurns,
                      parameters->roll, 0.001, -compositor::max_spatial_extent,
                      compositor::max_spatial_extent, 3);
       }
-      if (section("PLATES", led_car_plates_section)) {
-        scalar_field("PLATE SCALE", CompositorProperty::LedCarPlateScale,
+      if (section("Plates", led_car_plates_section)) {
+        scalar_field("Plate scale", CompositorProperty::LedCarPlateScale,
                      parameters->plate_scale, 0.05, 0.0F,
                      compositor::max_spatial_extent, 2);
-        scalar_field("ARRAY SCALE", CompositorProperty::LedCarArrayScale,
+        scalar_field("Array scale", CompositorProperty::LedCarArrayScale,
                      parameters->array_scale, 0.05, 0.0F,
                      compositor::max_spatial_extent, 2);
-        scalar_field("HORIZONTAL BLEND",
+        scalar_field("Horizontal blend",
                      CompositorProperty::LedCarHorizontalBlend,
                      parameters->horizontal_blend, 0.005, 0.0F,
                      compositor::max_led_car_horizontal_blend, 3);
       }
-      if (section("CEILING REFLECTION", led_car_reflection_section)) {
-        scalar_field("HEIGHT", CompositorProperty::LedCarReflectionHeight,
+      if (section("Ceiling reflection", led_car_reflection_section)) {
+        scalar_field("Height", CompositorProperty::LedCarReflectionHeight,
                      parameters->reflection_height, 0.05,
                      -compositor::max_spatial_extent,
                      compositor::max_spatial_extent, 2);
-        scalar_field("SCALE", CompositorProperty::LedCarReflectionScale,
+        scalar_field("Scale", CompositorProperty::LedCarReflectionScale,
                      parameters->reflection_scale, 0.05, 0.0F,
                      compositor::max_spatial_extent, 2);
       }
@@ -950,12 +958,12 @@ void CompositorPanel::draw_parameters(Frame &f) {
       if (parameters == nullptr) {
         break;
       }
-      choice_field("BLEND", CompositorProperty::MergeBlendMode,
+      choice_field("Blend", CompositorProperty::MergeBlendMode,
                    merge_blend_labels,
                    static_cast<std::size_t>(parameters->blend));
-      scalar_field("OPACITY", CompositorProperty::MergeOpacity,
+      scalar_field("Opacity", CompositorProperty::MergeOpacity,
                    parameters->opacity, 0.005, 0.0F, 1.0F, 3);
-      scalar_field("VALUE", CompositorProperty::MergeValue, parameters->value,
+      scalar_field("Value", CompositorProperty::MergeValue, parameters->value,
                    0.01, 0.0F, compositor::max_merge_value, 3);
       // Say when VALUE does nothing, rather than let a scrub look broken.
       const bool layers_wired = std::any_of(
@@ -965,10 +973,10 @@ void CompositorPanel::draw_parameters(Frame &f) {
           });
       const gui::Rect note = full_row();
       ctx.label(note,
-                layers_wired ? "VALUE UNUSED: LAYERS IS WIRED"
+                layers_wired ? "Value unused: layers is wired"
                 : parameters->blend == compositor::MergeBlendMode::Normal
-                    ? "VALUE UNUSED WITH NORMAL"
-                    : "BASE IS BLENDED WITH VALUE",
+                    ? "Value unused with normal"
+                    : "Base is blended with value",
                 ctx.theme().text_muted);
       break;
     }
@@ -979,7 +987,7 @@ void CompositorPanel::draw_parameters(Frame &f) {
         break;
       }
       using Property = CompositorProperty;
-      choice_field("TYPE", Property::BackgroundMode, background_mode_labels,
+      choice_field("Type", Property::BackgroundMode, background_mode_labels,
                    static_cast<std::size_t>(parameters->mode));
       // A colour as a swatch above its four channels.
       const auto colour_fields =
@@ -990,28 +998,28 @@ void CompositorPanel::draw_parameters(Frame &f) {
                               gui::UiColor{colour.r, colour.g, colour.b, 1.0F},
                               {properties[0U], properties[1U], properties[2U]},
                               frame);
-            scalar_field("RED", properties[0U], colour.r, 0.005, 0.0F, 1.0F,
+            scalar_field("Red", properties[0U], colour.r, 0.005, 0.0F, 1.0F,
                          3);
-            scalar_field("GREEN", properties[1U], colour.g, 0.005, 0.0F, 1.0F,
+            scalar_field("Green", properties[1U], colour.g, 0.005, 0.0F, 1.0F,
                          3);
-            scalar_field("BLUE", properties[2U], colour.b, 0.005, 0.0F, 1.0F,
+            scalar_field("Blue", properties[2U], colour.b, 0.005, 0.0F, 1.0F,
                          3);
-            scalar_field("ALPHA", properties[3U], colour.a, 0.005, 0.0F, 1.0F,
+            scalar_field("Alpha", properties[3U], colour.a, 0.005, 0.0F, 1.0F,
                          3);
           };
-      colour_fields("COLOUR A", parameters->color_a,
+      colour_fields("Colour A", parameters->color_a,
                     {Property::BackgroundColorAR, Property::BackgroundColorAG,
                      Property::BackgroundColorAB,
                      Property::BackgroundColorAA});
       if (parameters->mode == compositor::BackgroundMode::Solid) {
         break;
       }
-      colour_fields("COLOUR B", parameters->color_b,
+      colour_fields("Colour B", parameters->color_b,
                     {Property::BackgroundColorBR, Property::BackgroundColorBG,
                      Property::BackgroundColorBB,
                      Property::BackgroundColorBA});
       if (parameters->mode == compositor::BackgroundMode::Linear) {
-        const gui::Rect field = next_field("ANGLE TURNS");
+        const gui::Rect field = next_field("Angle turns");
         double authored{};
         NumberFieldEdit edit{};
         const gui::UiId numeric_id = field_id(Property::BackgroundAngleTurns);
@@ -1032,15 +1040,15 @@ void CompositorPanel::draw_parameters(Frame &f) {
           }
         }
       }
-      scalar_field("CENTER X", Property::BackgroundCenterX,
+      scalar_field("Center X", Property::BackgroundCenterX,
                    parameters->center_x, 0.005,
                    -compositor::max_background_center,
                    compositor::max_background_center, 3);
-      scalar_field("CENTER Y", Property::BackgroundCenterY,
+      scalar_field("Center Y", Property::BackgroundCenterY,
                    parameters->center_y, 0.005,
                    -compositor::max_background_center,
                    compositor::max_background_center, 3);
-      scalar_field("SIZE", Property::BackgroundSize, parameters->size, 0.01,
+      scalar_field("Size", Property::BackgroundSize, parameters->size, 0.01,
                    0.01F, compositor::max_background_gradient_size, 3);
       break;
     }
@@ -1078,10 +1086,13 @@ void CompositorPanel::draw_parameters(Frame &f) {
                 maximum_scroll,
             0.0F, maximum_scroll);
       }
-      ctx.panel(track, with_alpha(ctx.theme().track, 0.8F));
-      ctx.panel(thumb, drag.held ? ctx.theme().widget_active
-                                 : (drag.hovered ? ctx.theme().widget_hover
-                                                 : ctx.theme().widget));
+      ctx.rounded(track, with_alpha(ctx.theme().track, 0.8F),
+                  track.width * 0.5F);
+      ctx.rounded(thumb,
+                  drag.held ? ctx.theme().widget_active
+                            : (drag.hovered ? ctx.theme().widget_hover
+                                            : ctx.theme().widget),
+                  thumb.width * 0.5F);
     }
     ctx.pop_clip();
   }

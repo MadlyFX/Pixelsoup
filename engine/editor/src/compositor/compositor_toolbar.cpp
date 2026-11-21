@@ -61,11 +61,8 @@ void CompositorPanel::draw_toolbar(Frame &f) {
   const auto button_width = [&ctx](std::string_view label, float minimum) {
     return std::max(minimum, std::ceil(ctx.font_width(label)) + 14.0F);
   };
-  const std::string_view add_label =
-      add_menu_open_ ? "ADD NODE  -" : "ADD NODE  +";
   const gui::Rect add_button{toolbar.x + 8.0F, toolbar.y + 3.0F,
-                             button_width("ADD NODE  +", 94.0F), button_height};
-  static_cast<void>(add_label);
+                             button_width("Add node  +", 94.0F), button_height};
   // The graph's one coloured button: a node is what this panel makes.
   if (pill_button(ctx, gui::ui_id(id_, "compositor.add_menu"), add_button,
                   gui::Icon::Plus, "Add node",
@@ -80,16 +77,18 @@ void CompositorPanel::draw_toolbar(Frame &f) {
 
   if (toolbar.width >= 520.0F) {
     const float navigation_x = add_button.right() + 8.0F;
-    const gui::Rect zoom_out{navigation_x, toolbar.y + 3.0F,
-                             button_width("-", 22.0F), button_height};
+    // The zoom keys are drawn marks, as wide as the toolbar's other keys
+    // are tall.
+    const float zoom_key = std::max(button_height + 2.0F, 22.0F);
+    const gui::Rect zoom_out{navigation_x, toolbar.y + 3.0F, zoom_key,
+                             button_height};
     const gui::Rect zoom_value{zoom_out.right() + 2.0F,
                                toolbar.y + 3.0F, button_width("250%", 48.0F),
                                button_height};
-    const gui::Rect zoom_in{zoom_value.right() + 2.0F,
-                            toolbar.y + 3.0F, button_width("+", 22.0F),
-                            button_height};
+    const gui::Rect zoom_in{zoom_value.right() + 2.0F, toolbar.y + 3.0F,
+                            zoom_key, button_height};
     const gui::Rect reset_view{zoom_in.right() + 4.0F,
-                               toolbar.y + 3.0F, button_width("RESET", 54.0F),
+                               toolbar.y + 3.0F, button_width("Reset", 54.0F),
                                button_height};
     const float anchor_x = canvas.x + canvas.width * 0.5F;
     const float anchor_y = canvas.y + canvas.height * 0.5F;
@@ -103,8 +102,8 @@ void CompositorPanel::draw_toolbar(Frame &f) {
                              icon.has_value() ? std::string_view{} : label,
                              tip, ButtonTone::Quiet, true, engaged);
         };
-    if (navigation_button("compositor.zoom_out", zoom_out, "-",
-                          gui::Icon::Minus, "Zoom out")) {
+    if (navigation_button("compositor.zoom_out", zoom_out, {},
+                          gui::Icon::Minus, "Zoom out (wheel down)")) {
       f.set_zoom(view_.zoom / compositor_zoom_step, anchor_x, anchor_y);
     }
     std::array<char, 16U> zoom_text{};
@@ -118,18 +117,18 @@ void CompositorPanel::draw_toolbar(Frame &f) {
                           std::nullopt, "Back to 100%")) {
       f.set_zoom(1.0F, anchor_x, anchor_y);
     }
-    if (navigation_button("compositor.zoom_in", zoom_in, "+",
-                          gui::Icon::Plus, "Zoom in")) {
+    if (navigation_button("compositor.zoom_in", zoom_in, {},
+                          gui::Icon::Plus, "Zoom in (wheel up)")) {
       f.set_zoom(view_.zoom * compositor_zoom_step, anchor_x, anchor_y);
     }
-    if (navigation_button("compositor.view_reset", reset_view, "RESET",
+    if (navigation_button("compositor.view_reset", reset_view, "Reset",
                           gui::Icon::Fit, "Reset the view")) {
       view_ = gui::CanvasView{};
     }
     const gui::Rect map_toggle{reset_view.right() + 4.0F,
-                               toolbar.y + 3.0F, button_width("MAP", 44.0F),
+                               toolbar.y + 3.0F, button_width("Map", 44.0F),
                                button_height};
-    if (navigation_button("compositor.minimap_toggle", map_toggle, "MAP",
+    if (navigation_button("compositor.minimap_toggle", map_toggle, "Map",
                           gui::Icon::Map, "Overview map", minimap_)) {
       minimap_ = !minimap_;
     }
@@ -271,9 +270,12 @@ void CompositorPanel::draw_add_palette(Frame &f) {
     ctx.pop_pointer_block();
   }
   if (add_menu_open_) {
+    ctx.shadow(palette_bounds, ctx.theme().radius);
+    ctx.rounded(palette_bounds, scale(ctx.theme().panel, 1.04F),
+                ctx.theme().radius);
+    ctx.rounded_outline(palette_bounds, ctx.theme().widget_hover,
+                        ctx.theme().radius);
     ctx.push_clip(palette_bounds);
-    ctx.panel(palette_bounds, scale(ctx.theme().panel, 1.04F));
-    ctx.outline(palette_bounds, ctx.theme().widget_hover);
     const gui::Rect palette_search{palette_bounds.x + 4.0F,
                                    palette_bounds.y + 4.0F,
                                    std::max(palette_bounds.width - 8.0F, 0.0F),
@@ -290,18 +292,22 @@ void CompositorPanel::draw_add_palette(Frame &f) {
       if (enabled) {
         interaction = ctx.grab(gui::ui_id(id_, "compositor.palette_item", salt), row);
       }
-      ctx.panel(row,
-                enabled ? (interaction.held
-                               ? ctx.theme().widget_active
-                               : (interaction.hovered ? ctx.theme().widget_hover
-                                                      : ctx.theme().row))
-                        : ctx.theme().track);
-      ctx.panel(gui::Rect{row.x, row.y, 3.0F, row.height},
-                with_alpha(compositor_node_color(ctx, item.kind),
-                           enabled ? 1.0F : 0.35F));
+      ctx.rounded(row,
+                  enabled ? (interaction.held
+                                 ? ctx.theme().widget_active
+                                 : (interaction.hovered
+                                        ? ctx.theme().widget_hover
+                                        : ctx.theme().row))
+                          : ctx.theme().track,
+                  ctx.theme().radius_small);
+      ctx.rounded(gui::Rect{row.x + 3.0F, row.y + 5.0F, 3.0F,
+                            std::max(row.height - 10.0F, 0.0F)},
+                  with_alpha(compositor_node_color(ctx, item.kind),
+                             enabled ? 1.0F : 0.35F),
+                  1.5F);
       std::string label{compositor::node_kind_name(item.kind)};
       if (!enabled) {
-        label += "  ·  ALREADY ADDED";
+        label += "  ·  Already added";
       }
       ctx.label(gui::Rect{row.x + 10.0F, row.y,
                           std::max(row.width - 14.0F, 0.0F), row.height},
@@ -336,8 +342,10 @@ void CompositorPanel::draw_add_palette(Frame &f) {
         const gui::Interaction interaction =
             ctx.grab(gui::ui_id(id_, "compositor.palette_category", category), row);
         const bool open = add_category_ == static_cast<core::u8>(category);
-        ctx.panel(row, interaction.hovered ? ctx.theme().widget_hover
-                                           : ctx.theme().header);
+        ctx.rounded(row,
+                    interaction.hovered ? ctx.theme().widget_hover
+                                        : ctx.theme().header,
+                    ctx.theme().radius_small);
         draw_twirl(ctx, row.x + 9.0F, row.y + row.height * 0.5F, open,
                    interaction.hovered ? ctx.theme().accent
                                        : ctx.theme().text_muted);
@@ -393,7 +401,7 @@ void CompositorPanel::draw_add_palette(Frame &f) {
         ctx.label(gui::Rect{palette_bounds.x + 10.0F, palette_y,
                             std::max(palette_bounds.width - 20.0F, 0.0F),
                             palette_row_height},
-                  "NO NODES FOUND", ctx.theme().text_muted);
+                  "No nodes found", ctx.theme().text_muted);
       }
     }
     ctx.pop_clip();

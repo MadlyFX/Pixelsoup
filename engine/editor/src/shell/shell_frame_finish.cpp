@@ -226,7 +226,7 @@ void EditorShell::Frame::finish() {
     ui.outline(card, ui.theme().accent);
     ui.push_clip(card);
     const gui::Rect blender_title{card.x+16,card.y+12,card.width-32,26};
-    ui.label(blender_title,"CONNECT TO BLENDER",ui.theme().text);
+    ui.label(blender_title,"Connect to Blender",ui.theme().text);
     ui.tooltip(blender_title,"Link a Blender that is already open to the Preview scene. The B before a scene's name opens the project's own file.");
     if (project.blender_instances.empty()) {
       const gui::Rect looking{card.x+16,card.y+100,card.width-32,24};
@@ -303,7 +303,7 @@ void EditorShell::Frame::finish() {
       } while (!line.empty() && y<card.y+265);
     }
     // Detailed diagnostics are separate from the connection workflow.
-    ui.label({card.x+16,card.y+272,card.width-32,22},"NEGOTIATED CAPABILITIES AND MEASURED LINK",ui.theme().text);
+    ui.label({card.x+16,card.y+272,card.width-32,22},"Negotiated capabilities and measured link",ui.theme().text);
     const std::string diagnostics{project.scene_link_diagnostics.empty()
         ? "No paired publisher yet. Capabilities and latency appear once one connects."
         : project.scene_link_diagnostics};
@@ -397,6 +397,7 @@ void EditorShell::Frame::finish() {
                                           tracking_sources.end());
     settings_view.feeds = live_data.feeds;
     settings_view.bake_status = bake_activity;
+    settings_view.bake_stale = impl.look_stale && impl.bake_job == nullptr;
     if (impl.bake_job) {
       const auto& progress = impl.bake_job->progress();
       settings_view.bake_status = std::string{render::bake_stage_label(progress.stage.load())};

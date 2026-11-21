@@ -79,7 +79,7 @@ bool EditorShell::Frame::start() {
     impl.bake_message.clear();
     impl.completed_bake_content.clear();
     impl.program_wait_started = {};
-    impl.stage_assets = {true, "LOADING STAGE ASSETS...",
+    impl.stage_assets = {true, "Loading stage assets...",
                          "Preparing the first Stage image."};
     impl.asset_gate.reset();
     impl.assets = {};
@@ -605,7 +605,7 @@ void EditorShell::Frame::prepare_views() {
         viewer.inspection.emplace(std::move(inspection).value());
       } else {
         viewer.failed = true;
-        viewer.fault = "ASSET VIEWER UNAVAILABLE ON THIS GPU";
+        viewer.fault = "Asset Viewer unavailable on this GPU";
       }
     } else if (viewer.renderer->width() != viewer.width ||
                viewer.renderer->height() != viewer.height) {
@@ -616,7 +616,7 @@ void EditorShell::Frame::prepare_views() {
           !viewer.display->resize(device, viewer.width, viewer.height) ||
           !viewer.inspection->resize(device, viewer.width, viewer.height)) {
         viewer.failed = true;
-        viewer.fault = "ASSET VIEWER TARGETS UNAVAILABLE";
+        viewer.fault = "Asset Viewer targets unavailable";
       }
     }
     viewer_ready = viewer.renderer.has_value() && !viewer.failed;

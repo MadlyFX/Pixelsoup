@@ -343,9 +343,9 @@ device_color(const gui::Theme &theme,
   case topology::HardwareDeviceKind::OperatorMachine:
     return theme.keyframe;
   case topology::HardwareDeviceKind::LedProcessor:
-    return gui::UiColor{0.69F, 0.38F, 0.94F, 1.0F};
+    return theme.device_led_processor;
   case topology::HardwareDeviceKind::LedWall:
-    return gui::UiColor{0.18F, 0.78F, 0.72F, 1.0F};
+    return theme.device_led_wall;
   }
   return theme.text_muted;
 }
@@ -355,13 +355,13 @@ signal_color(const gui::Theme &theme,
              topology::HardwareSignal signal) noexcept {
   return signal == topology::HardwareSignal::Network
              ? theme.keyframe
-             : gui::UiColor{0.76F, 0.36F, 0.94F, 1.0F};
+             : theme.signal_video;
 }
 
 [[nodiscard]] std::string port_label(topology::HardwareDeviceKind kind,
                                      core::u8 index) {
   const topology::HardwarePort *const port = topology::find_port(kind, index);
-  return port == nullptr ? std::string{"PORT"} : std::string{port->name};
+  return port == nullptr ? std::string{"Port"} : std::string{port->name};
 }
 
 void draw_device_icon(gui::UiContext &ctx, topology::HardwareDeviceKind kind,
@@ -542,7 +542,7 @@ cable_route(const IsometricProjection &projection, IsoPoint from,
 runtime_output_status(const HardwareDevicePresentation &presentation) {
   const topology::HardwareRuntimeNode *const runtime = presentation.runtime;
   if (runtime == nullptr) {
-    return "OUTPUTS UNKNOWN";
+    return "outputs unknown";
   }
   const bool retained =
       runtime->stale && (runtime_inventory_is_reported(runtime) ||
@@ -551,76 +551,76 @@ runtime_output_status(const HardwareDevicePresentation &presentation) {
     return std::to_string(presentation.active_video_output_count) +
            (runtime->inventory ==
                     topology::HardwareRuntimeInventoryState::Partial
-                ? "+ LAST OUT"
-                : " LAST OUT");
+                ? "+ last out"
+                : " last out");
   }
   if (runtime->inventory ==
       topology::HardwareRuntimeInventoryState::Unsupported) {
-    return "OUTPUTS UNSUPPORTED";
+    return "outputs unsupported";
   }
   if (runtime->inventory == topology::HardwareRuntimeInventoryState::Failed) {
-    return "OUTPUTS ERROR";
+    return "outputs error";
   }
   if (!runtime_is_current(runtime)) {
-    return "OUTPUTS UNKNOWN";
+    return "outputs unknown";
   }
   switch (runtime->inventory) {
   case topology::HardwareRuntimeInventoryState::Available:
     return std::to_string(presentation.active_video_output_count) +
-           " ACTIVE OUT";
+           " active out";
   case topology::HardwareRuntimeInventoryState::Partial:
     return std::to_string(presentation.active_video_output_count) +
-           "+ ACTIVE OUT";
+           "+ active out";
   case topology::HardwareRuntimeInventoryState::Unsupported:
-    return "OUTPUTS UNSUPPORTED";
+    return "outputs unsupported";
   case topology::HardwareRuntimeInventoryState::Failed:
-    return "OUTPUTS ERROR";
+    return "outputs error";
   case topology::HardwareRuntimeInventoryState::Unknown:
-    return "OUTPUTS UNKNOWN";
+    return "outputs unknown";
   }
-  return "OUTPUTS UNKNOWN";
+  return "outputs unknown";
 }
 
 [[nodiscard]] std::string
 runtime_card_status(const HardwareDevicePresentation &presentation) {
   const topology::HardwareRuntimeNode *const runtime = presentation.runtime;
   if (presentation.parked) {
-    return "PARKED | NOT CABLED | NOT IN SHOW";
+    return "Parked | not cabled | not in show";
   }
   if (runtime == nullptr ||
       runtime->reachability ==
           topology::HardwareRuntimeReachability::Unmonitored) {
-    return "CONFIGURED | UNMONITORED | " + runtime_output_status(presentation);
+    return "Configured | unmonitored | " + runtime_output_status(presentation);
   }
   if (runtime->reachability ==
       topology::HardwareRuntimeReachability::ConfigurationError) {
-    return "CONFIG ERROR | UNMONITORED | " +
+    return "Config error | unmonitored | " +
            runtime_output_status(presentation);
   }
   if (runtime->reachability == topology::HardwareRuntimeReachability::Probing) {
-    return "CONFIGURED | CHECKING | " + runtime_output_status(presentation);
+    return "Configured | checking | " + runtime_output_status(presentation);
   }
 
   const bool offline =
       runtime->stale ||
       runtime->reachability == topology::HardwareRuntimeReachability::Offline;
-  std::string status = offline ? "OFFLINE" : "ONLINE";
+  std::string status = offline ? "Offline" : "Online";
   if (!offline) {
     switch (runtime->process) {
     case topology::HardwareRuntimeProcessState::Running:
-      status += " | RUNNING";
+      status += " | running";
       break;
     case topology::HardwareRuntimeProcessState::Stopped:
-      status += " | STOPPED";
+      status += " | stopped";
       break;
     case topology::HardwareRuntimeProcessState::Starting:
-      status += " | STARTING";
+      status += " | starting";
       break;
     case topology::HardwareRuntimeProcessState::Stopping:
-      status += " | STOPPING";
+      status += " | stopping";
       break;
     case topology::HardwareRuntimeProcessState::Faulted:
-      status += " | FAULTED";
+      status += " | faulted";
       break;
     case topology::HardwareRuntimeProcessState::Unknown:
       break;
@@ -757,7 +757,7 @@ output_mode_text(const topology::HardwareVideoOutput &output) {
       !output.connector.empty()
           ? std::string_view{output.connector}
           : (!output.name.empty() ? std::string_view{output.name}
-                                  : std::string_view{"DISPLAY"});
+                                  : std::string_view{"Display"});
   const int length =
       std::snprintf(text.data(), text.size(), "%.*s  %ux%u @ %.2f",
                     static_cast<int>(std::min<std::size_t>(name.size(), 28U)),
@@ -1073,7 +1073,7 @@ link_into(const topology::HardwareMap &map,
 
 [[nodiscard]] std::string hardware_count_text(std::size_t count) {
   std::array<char, 32U> text{};
-  const int length = std::snprintf(text.data(), text.size(), "%llu CONFIGURED",
+  const int length = std::snprintf(text.data(), text.size(), "%llu configured",
                                    static_cast<unsigned long long>(count));
   return std::string{text.data(),
                      static_cast<std::size_t>(std::max(length, 0))};
@@ -1117,8 +1117,8 @@ discovered_status(const topology::HardwareMap &map,
   for (const topology::HardwareDevice &device : map.devices) {
     if (device.kind == topology::HardwareDeviceKind::RenderServer &&
         device.node_index == machine.node_index) {
-      return {"NODE " + std::to_string(machine.node_index) + " USED BY " +
-                  (device.address.empty() ? std::string{"LOCAL"}
+      return {"Node " + std::to_string(machine.node_index) + " used by " +
+                  (device.address.empty() ? std::string{"Local"}
                                           : device.address),
               DiscoveredTone::Warning, &device};
     }
@@ -1126,15 +1126,15 @@ discovered_status(const topology::HardwareMap &map,
   const core::u32 expected = map.control.base_port + machine.node_index;
   if (machine.control_port != expected &&
       !adopted_control_base(map, machine).has_value()) {
-    return {"LISTENS ON " + std::to_string(machine.control_port) +
-                ", MAP USES " + std::to_string(expected),
+    return {"Listens on " + std::to_string(machine.control_port) +
+                ", map uses " + std::to_string(expected),
             DiscoveredTone::Warning, nullptr};
   }
   if (discovery.password_set && !machine.password_set) {
-    return {"NO PASSWORD SET ON IT", DiscoveredTone::Warning, nullptr};
+    return {"No password set on it", DiscoveredTone::Warning, nullptr};
   }
   if (!discovery.password_set && machine.password_set) {
-    return {"NEEDS THE RENDER NODE PASSWORD", DiscoveredTone::Warning,
+    return {"Needs the render node password", DiscoveredTone::Warning,
             nullptr};
   }
   return {{}, DiscoveredTone::Add, nullptr};

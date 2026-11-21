@@ -94,6 +94,7 @@ void EditorShell::Frame::draw_inspector_panel(const gui::Rect &bounds) {
     state.color_status = color_status_for(impl.program_display.color_state());
     state.bake_running = impl.bake_job != nullptr;
     state.bake_status = bake_activity;
+    state.bake_stale = impl.look_stale && impl.bake_job == nullptr;
     live_scene_settings = impl.scene_settings_panel.draw(ui,bounds,settings_target,state,keyframes,timeline.show_frame,elements,impl.timeline_panel.auto_key_enabled());
     if (live_scene_settings.file_picker) {
       const FilePickerRequest request = *live_scene_settings.file_picker;

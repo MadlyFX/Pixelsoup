@@ -161,29 +161,29 @@ void ViewportPanel::draw_keyboard_transform(gui::UiContext& ctx,
     }
 
     const char* tool = keyboard_.tool == TransformTool::Move
-                           ? "MOVE"
+                           ? "Move"
                            : (keyboard_.tool == TransformTool::Rotate
-                                  ? "ROTATE"
-                                  : "SCALE");
+                                  ? "Rotate"
+                                  : "Scale");
     std::string constraint;
     switch (keyboard_.constraint) {
     case Constraint::None:
-        constraint = keyboard_.tool == TransformTool::Rotate ? "VIEW AXIS"
-                     : keyboard_.tool == TransformTool::Move ? "VIEW PLANE"
-                                                             : "UNIFORM";
+        constraint = keyboard_.tool == TransformTool::Rotate ? "View axis"
+                     : keyboard_.tool == TransformTool::Move ? "View plane"
+                                                             : "Uniform";
         break;
     case Constraint::Axis:
         constraint = std::string{axis_name(keyboard_.axis)};
         break;
     case Constraint::Plane:
         constraint = std::string{axis_name((keyboard_.axis + 1U) % 3U)} +
-                     axis_name((keyboard_.axis + 2U) % 3U) + " PLANE";
+                     axis_name((keyboard_.axis + 2U) % 3U) + " plane";
         break;
     }
     if (keyboard_.constraint != Constraint::None) {
         constraint += keyboard_.orientation == TransformOrientation::Global
-                          ? " GLOBAL"
-                          : " LOCAL";
+                          ? " global"
+                          : " local";
     }
     std::string value;
     if (keyboard_.entry.active()) {
@@ -201,12 +201,12 @@ void ViewportPanel::draw_keyboard_transform(gui::UiContext& ctx,
                      static_cast<std::size_t>(std::max(length, 0)));
     }
     if (snapping_ != ctx.ctrl_held()) {
-        value += "  SNAP";
+        value += "  snap";
     }
     const std::string status = std::string{tool} + "  " + constraint + "  " +
                                value +
-                               "    ENTER / CLICK  CONFIRM    ESC / RIGHT-CLICK"
-                               "  CANCEL";
+                               "    Enter / click  confirm    Esc / right-click"
+                               "  cancel";
     gui::Rect corner = gui::inset(image, 8.0F);
     corner = gui::cut_top(corner, 22.0F);
     const gui::Rect bar = gui::cut_left(corner, 640.0F);

@@ -361,18 +361,18 @@ void TimelinePanel::draw_marker_strip(Pass &p) {
     std::string status;
     gui::UiColor status_color = theme.text_muted;
     if (!timeline.cues_armed) {
-      status = "CUES OFF";
+      status = "Cues off";
     } else if (timeline.held_cue != doc::NodeId{}) {
-      status = "HOLD  " + cue_label(p, timeline.held_cue);
+      status = "Hold  " + cue_label(p, timeline.held_cue);
       status_color = theme.playhead;
     } else if (timeline.looping_cue != doc::NodeId{}) {
-      status = "LOOP  " + cue_label(p, timeline.looping_cue);
+      status = "Loop  " + cue_label(p, timeline.looping_cue);
       if (timeline.frames_to_loop_restart.has_value()) {
         status += "  again in " + seconds_label(p, *timeline.frames_to_loop_restart);
       }
       status_color = theme.accent;
     } else if (timeline.next_cue != doc::NodeId{}) {
-      status = "NEXT  " + cue_label(p, timeline.next_cue);
+      status = "Next  " + cue_label(p, timeline.next_cue);
       if (timeline.playing && timeline.frames_to_next_cue.has_value()) {
         status += "  " + seconds_label(p, *timeline.frames_to_next_cue);
       }

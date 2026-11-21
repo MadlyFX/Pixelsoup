@@ -180,9 +180,9 @@ void TimelinePanel::draw_shortcut_sheet(Pass &p) {
 
   const gui::Theme &theme = ctx.theme();
   const std::array<ShortcutGroup, 3U> groups{{
-      {"PLAYBACK AND RANGE", playback_keys},
-      {"EDITING", editing_keys},
-      {"VIEW", view_keys},
+      {"Playback and range", playback_keys},
+      {"Editing", editing_keys},
+      {"View", view_keys},
   }};
   constexpr float line = 20.0F;
   constexpr float column_width = 360.0F;

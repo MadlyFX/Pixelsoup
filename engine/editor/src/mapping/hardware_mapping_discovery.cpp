@@ -41,14 +41,14 @@ std::optional<gui::Interaction> HardwareMappingPanel::draw_discovery_strip(Frame
     ctx.panel(gui::Rect{strip.x, strip.y, strip.width, 1.0F},
               ctx.theme().divider);
     ctx.push_clip(strip);
-    constexpr std::string_view heading{"DETECTED ON NETWORK"};
+    constexpr std::string_view heading{"Detected on network"};
     const float heading_width = ctx.font_width(heading);
     ctx.label(gui::Rect{strip.x + 9.0F, strip.y + 3.0F, heading_width, 19.0F},
               heading, ctx.theme().text_muted);
     std::string summary;
     gui::UiColor summary_color = ctx.theme().text_muted;
     if (discovery.state == topology::HardwareDiscoveryState::Unavailable) {
-      summary = "UNAVAILABLE";
+      summary = "Unavailable";
       if (!discovery.detail.empty()) {
         summary += " - " + discovery.detail;
       }
@@ -56,16 +56,16 @@ std::optional<gui::Interaction> HardwareMappingPanel::draw_discovery_strip(Frame
     } else if (discovery.machines.empty() && discovery.processors.empty()) {
       summary =
           discovery.state == topology::HardwareDiscoveryState::Searching
-              ? "SEARCHING - NONE FOUND. RENDER MACHINES ANSWER ON UDP " +
+              ? "Searching - none found. Render machines answer on UDP " +
                     std::to_string(discovery.port)
-              : std::string{"NO RENDER MACHINE SEARCH IN THIS EDITOR"};
+              : std::string{"No render machine search in this editor"};
     } else {
       summary = std::to_string(discovery.machines.size()) +
-                (discovery.machines.size() == 1U ? " MACHINE" : " MACHINES");
+                (discovery.machines.size() == 1U ? " machine" : " machines");
       if (!discovery.processors.empty()) {
         summary += ", " + std::to_string(discovery.processors.size()) +
-                   (discovery.processors.size() == 1U ? " PROCESSOR"
-                                                      : " PROCESSORS");
+                   (discovery.processors.size() == 1U ? " processor"
+                                                      : " processors");
       }
     }
     // LED processors do not announce themselves: a search, on request,
@@ -189,10 +189,10 @@ std::optional<gui::Interaction> HardwareMappingPanel::draw_discovery_strip(Frame
       ctx.label(gui::Rect{text_x, text_y, text_width, 17.0F},
                 machine.hostname.empty() ? machine.address : machine.hostname,
                 on_map ? ctx.theme().text_muted : ctx.theme().text);
-      std::string where = machine.address + "  NODE " +
+      std::string where = machine.address + "  node " +
                           std::to_string(machine.node_index);
       if (machine.this_machine) {
-        where += "  THIS PC";
+        where += "  this PC";
       }
       ctx.label(gui::Rect{text_x, text_y + 16.0F, text_width, 15.0F}, where,
                 ctx.theme().text_muted);

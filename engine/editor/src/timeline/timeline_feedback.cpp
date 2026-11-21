@@ -64,26 +64,26 @@ std::string TimelinePanel::drag_readout(Pass &p) {
              at(to.start);
       break;
     case ClipDrag::TrimIn:
-      text = "IN " + signed_duration(p, to.start - from.start) + "  >  " +
-             at(to.start) + "   LENGTH " + duration(to.duration);
+      text = "In " + signed_duration(p, to.start - from.start) + "  >  " +
+             at(to.start) + "   length " + duration(to.duration);
       break;
     case ClipDrag::TrimOut:
       // Out is the clip's last frame, the one an editor's Out names.
-      text = "OUT " + signed_duration(p, to_end - from_end) + "  >  " +
-             at(to_end - 1) + "   LENGTH " + duration(to.duration);
+      text = "Out " + signed_duration(p, to_end - from_end) + "  >  " +
+             at(to_end - 1) + "   length " + duration(to.duration);
       break;
     case ClipDrag::FadeIn:
-      text = "FADE IN " + duration(to.fade_in);
+      text = "Fade in " + duration(to.fade_in);
       break;
     case ClipDrag::FadeOut:
-      text = "FADE OUT " + duration(to.fade_out);
+      text = "Fade out " + duration(to.fade_out);
       break;
     case ClipDrag::RippleTrimHead:
-      text = "RIPPLE IN " + signed_duration(p, clip_.delta) + "   LENGTH " +
+      text = "Ripple in " + signed_duration(p, clip_.delta) + "   length " +
              duration(to.duration);
       break;
     case ClipDrag::RippleTrimTail:
-      text = "RIPPLE OUT " + signed_duration(p, clip_.delta) + "   LENGTH " +
+      text = "Ripple out " + signed_duration(p, clip_.delta) + "   length " +
              duration(to.duration);
       break;
     case ClipDrag::Roll: {
@@ -92,15 +92,15 @@ std::string TimelinePanel::drag_readout(Pass &p) {
       const ElementInfo *const peer =
           find_element(p.input.elements, clip_.peer);
       const bool left = peer != nullptr && from.start <= peer->timing.start;
-      text = "ROLL " + signed_duration(p, clip_.delta) + "  >  cut at " +
+      text = "Roll " + signed_duration(p, clip_.delta) + "  >  cut at " +
              at(left ? to_end : to.start);
       break;
     }
     case ClipDrag::Slip:
-      text = "SLIP " + signed_duration(p, clip_.delta);
+      text = "Slip " + signed_duration(p, clip_.delta);
       break;
     case ClipDrag::Slide:
-      text = "SLIDE " + signed_duration(p, clip_.delta) + "  >  " +
+      text = "Slide " + signed_duration(p, clip_.delta) + "  >  " +
              at(to.start);
       break;
     case ClipDrag::None:
@@ -110,35 +110,35 @@ std::string TimelinePanel::drag_readout(Pass &p) {
   } else if (track_.drag != ClipDrag::None && track_.moved) {
     switch (track_.drag) {
     case ClipDrag::TrimIn:
-      text = "TRACK IN " + signed_duration(p, track_.delta) + "  >  " +
+      text = "Track in " + signed_duration(p, track_.delta) + "  >  " +
              at(track_.first + track_.delta);
       break;
     case ClipDrag::TrimOut:
-      text = "TRACK OUT " + signed_duration(p, track_.delta) + "  >  " +
+      text = "Track out " + signed_duration(p, track_.delta) + "  >  " +
              at(track_.end + track_.delta - 1);
       break;
     default:
-      text = "TRACK " + signed_duration(p, track_.delta) + "  >  " +
+      text = "Track " + signed_duration(p, track_.delta) + "  >  " +
              at(track_.first + track_.delta);
       break;
     }
     if (track_.destination != doc::NodeId{}) {
       for (const scene::TimelineLane &lane : p.input.lanes) {
         if (lane.id == track_.destination && !lane.implicit) {
-          text += "   REORDER  >  " + lane.name;
+          text += "   reorder  >  " + lane.name;
         }
       }
     }
     guide = track_.snap_guide;
   } else if (keys_.dragging) {
     const std::size_t count = keys_.drag_keys.size();
-    text = std::string{keys_.duplicate ? "COPY " : ""} +
-           std::to_string(count) + (count == 1U ? " KEY " : " KEYS ") +
+    text = std::string{keys_.duplicate ? "Copy " : ""} +
+           std::to_string(count) + (count == 1U ? " key " : " keys ") +
            signed_duration(p, keys_.drag_delta);
     guide = keys_.snap_guide;
   } else if (markers_.drag_moved) {
     const std::size_t count = markers_.selected.size();
-    text = std::string{count == 1U ? "MARKER " : "MARKERS "} +
+    text = std::string{count == 1U ? "Marker " : "Markers "} +
            signed_duration(p, markers_.drag_delta);
     if (const auto index = marker_index(p, markers_.drag)) {
       text += "  >  " + at(shown_marker_frame(p.input.markers[*index]));
@@ -146,7 +146,7 @@ std::string TimelinePanel::drag_readout(Pass &p) {
     guide = markers_.snap_guide;
   }
   if (!text.empty() && guide.has_value()) {
-    text += "   SNAP " + snap_name(p, *guide);
+    text += "   snap " + snap_name(p, *guide);
   }
   return text;
 }
@@ -185,34 +185,34 @@ std::optional<TimelineEditPreview> TimelinePanel::edit_preview(Pass &p) {
   std::string_view kind;
   switch (clip_.drag) {
   case ClipDrag::TrimIn:
-    kind = "IN";
+    kind = "In";
     break;
   case ClipDrag::TrimOut:
-    kind = "OUT";
+    kind = "Out";
     break;
   case ClipDrag::RippleTrimHead:
-    kind = "RIPPLE IN";
+    kind = "Ripple in";
     planned = scene::plan_ripple_trim(placements, clip_.node,
                                       scene::TimelineTrimEdge::Head,
                                       clip_.delta, rate, synced);
     break;
   case ClipDrag::RippleTrimTail:
-    kind = "RIPPLE OUT";
+    kind = "Ripple out";
     planned = scene::plan_ripple_trim(placements, clip_.node,
                                       scene::TimelineTrimEdge::Tail,
                                       clip_.delta, rate, synced);
     break;
   case ClipDrag::Roll:
-    kind = "ROLL";
+    kind = "Roll";
     planned = scene::plan_roll(placements, clip_.node, clip_.peer,
                                clip_.delta, rate);
     break;
   case ClipDrag::Slip:
-    kind = "SLIP";
+    kind = "Slip";
     planned = scene::plan_slip(placements, clip_.node, clip_.delta, rate);
     break;
   case ClipDrag::Slide:
-    kind = "SLIDE";
+    kind = "Slide";
     planned = scene::plan_slide(placements, clip_.node, clip_.delta, rate);
     break;
   case ClipDrag::Move:
@@ -253,12 +253,12 @@ std::optional<TimelineEditPreview> TimelinePanel::edit_preview(Pass &p) {
   // clip's new first frame.
   const scene::ClipTiming dragged = timing_of(clip_.node).value_or(clip_.proposed);
   core::i64 shown = dragged.start;
-  std::string_view which = "FIRST FRAME";
+  std::string_view which = "first frame";
   switch (clip_.drag) {
   case ClipDrag::TrimOut:
   case ClipDrag::RippleTrimTail:
     shown = dragged.start + dragged.duration - 1;
-    which = "LAST FRAME";
+    which = "last frame";
     break;
   case ClipDrag::Roll: {
     const ElementInfo *const peer = find_element(p.input.elements, clip_.peer);
@@ -270,7 +270,7 @@ std::optional<TimelineEditPreview> TimelinePanel::edit_preview(Pass &p) {
             : timing_of(clip_.peer).value_or(
                   peer != nullptr ? peer->timing : dragged);
     shown = left.start + left.duration - 1;
-    which = "LAST FRAME BEFORE THE CUT";
+    which = "last frame before the cut";
     break;
   }
   default:

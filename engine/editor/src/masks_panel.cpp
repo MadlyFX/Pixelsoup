@@ -31,26 +31,26 @@ constexpr double rename_click_seconds = 0.35;
 [[nodiscard]] std::string_view kind_label(scene::MaskKind kind) noexcept {
   switch (kind) {
   case scene::MaskKind::Rectangle:
-    return "RECT";
+    return "Rect";
   case scene::MaskKind::Ellipse:
-    return "ELLIPSE";
+    return "Ellipse";
   case scene::MaskKind::Bezier:
-    return "BEZIER";
+    return "Bezier";
   }
-  return "MASK";
+  return "Mask";
 }
 
 [[nodiscard]] std::string_view combine_label(
     scene::MaskCombine combine) noexcept {
   switch (combine) {
   case scene::MaskCombine::Add:
-    return "ADD";
+    return "Add";
   case scene::MaskCombine::Subtract:
-    return "SUB";
+    return "Sub";
   case scene::MaskCombine::Intersect:
-    return "INT";
+    return "Int";
   case scene::MaskCombine::Difference:
-    return "DIFF";
+    return "Diff";
   }
   return "?";
 }
@@ -142,33 +142,33 @@ std::string_view mask_diagnostic_message(
     scene::MaskDiagnosticKind kind) noexcept {
   switch (kind) {
   case scene::MaskDiagnosticKind::MissingSceneOwner:
-    return "MISSING SCENE OWNER";
+    return "Missing scene owner";
   case scene::MaskDiagnosticKind::InvalidSceneOwner:
-    return "INVALID SCENE OWNER";
+    return "Invalid scene owner";
   case scene::MaskDiagnosticKind::MissingTarget:
-    return "TARGET MISSING";
+    return "Target missing";
   case scene::MaskDiagnosticKind::MissingTargetSceneOwner:
-    return "TARGET OWNER MISSING";
+    return "Target owner missing";
   case scene::MaskDiagnosticKind::CrossSceneTarget:
-    return "TARGET IN ANOTHER SCENE";
+    return "Target in another scene";
   case scene::MaskDiagnosticKind::InvalidTarget:
-    return "TARGET CANNOT BE MASKED";
+    return "Target cannot be masked";
   case scene::MaskDiagnosticKind::MissingMask:
-    return "PARENT MASK MISSING";
+    return "Parent mask missing";
   case scene::MaskDiagnosticKind::CrossSceneMask:
-    return "POINT IN ANOTHER SCENE";
+    return "Point in another scene";
   case scene::MaskDiagnosticKind::MalformedPath:
-    return "MALFORMED PATH";
+    return "Malformed path";
   case scene::MaskDiagnosticKind::DuplicatePointOrder:
-    return "DUPLICATE POINT ORDER";
+    return "Duplicate point order";
   case scene::MaskDiagnosticKind::InvalidFirstCombine:
-    return "FIRST ACTIVE MASK MUST ADD";
+    return "First active mask must add";
   case scene::MaskDiagnosticKind::MaskLimitExceeded:
-    return "MASK LIMIT EXCEEDED";
+    return "Mask limit exceeded";
   case scene::MaskDiagnosticKind::PointLimitExceeded:
-    return "POINT LIMIT EXCEEDED";
+    return "Point limit exceeded";
   }
-  return "MASK ERROR";
+  return "Mask error";
 }
 
 MasksPanelFrame MasksPanel::draw(
@@ -244,10 +244,10 @@ MasksPanelFrame MasksPanel::draw(
   // and the tooltip says what can be masked instead.
   const bool no_surface = target.target && !target.flat_surface;
   const std::string_view title_text =
-      no_surface ? "NOTHING FLAT TO MASK"
+      no_surface ? "Nothing flat to mask"
       : target.coordinate_space == scene::MaskCoordinateSpace::AuthoredCanvas
-          ? "CANVAS SPACE"
-          : "SOURCE SPACE";
+          ? "Canvas space"
+          : "Source space";
   ctx.label(gui::inset(title, text_inset, 0.0F), title_text,
             no_surface ? ctx.theme().warning : ctx.theme().text);
   if (no_surface) {
@@ -282,15 +282,15 @@ MasksPanelFrame MasksPanel::draw(
             gui::has_mod(modifiers, gui::KeyMods::Alt)}};
   };
   if (action_button(ctx, gui::ui_id(id_, "mask.create.rectangle"), tool_bounds(0U),
-                    "RECTANGLE", can_create)) {
+                    "Rectangle", can_create)) {
     create(MaskCreateTool::Rectangle);
   }
   if (action_button(ctx, gui::ui_id(id_, "mask.create.ellipse"), tool_bounds(1U),
-                    "ELLIPSE", can_create)) {
+                    "Ellipse", can_create)) {
     create(MaskCreateTool::Ellipse);
   }
   if (action_button(ctx, gui::ui_id(id_, "mask.create.bezier"), tool_bounds(2U),
-                    "PEN", can_create)) {
+                    "Pen", can_create)) {
     create(MaskCreateTool::Bezier);
   }
 
@@ -340,7 +340,7 @@ MasksPanelFrame MasksPanel::draw(
     constexpr float toggle_width = 29.0F;
     const gui::Rect enabled_bounds = gui::cut_left(controls, toggle_width);
     if (action_button(ctx, gui::ui_id(id_, "mask.enabled", mask.source.value()),
-                      enabled_bounds, mask.enabled ? "ON" : "OFF",
+                      enabled_bounds, mask.enabled ? "On" : "Off",
                       authoring_enabled, mask.enabled)) {
       if (!is_selected) {
         frame.selection = MasksPanelSelection{
@@ -358,7 +358,7 @@ MasksPanelFrame MasksPanel::draw(
     constexpr float delete_width = 52.0F;
     const gui::Rect delete_bounds = gui::cut_right(controls, delete_width);
     if (action_button(ctx, gui::ui_id(id_, "mask.delete", mask.source.value()),
-                      delete_bounds, "DELETE", authoring_enabled)) {
+                      delete_bounds, "Delete", authoring_enabled)) {
       frame.intent = MaskDeleteIntent{
           target.scene, target.target, mask.source};
     }
@@ -478,7 +478,7 @@ MasksPanelFrame MasksPanel::draw(
   gui::Rect combine_strip = form.control();
   const gui::Rect invert_button = gui::cut_left(combine_strip, invert_width);
   static_cast<void>(gui::cut_left(combine_strip, gap));
-  if (action_button(ctx, gui::ui_id(id_, "mask.invert"), invert_button, "INVERT",
+  if (action_button(ctx, gui::ui_id(id_, "mask.invert"), invert_button, "Invert",
                     authoring_enabled, selected->invert)) {
     frame.intent = MaskInvertIntent{target.scene, target.target,
                                     selected->source, !selected->invert};
@@ -514,7 +514,7 @@ MasksPanelFrame MasksPanel::draw(
       selected->opacity, selected->feather_canvas_px,
       selected->expansion_canvas_px};
   constexpr std::array<std::string_view, 3U> scalar_labels{
-      "OPACITY", "FEATHER", "EXPAND"};
+      "Opacity", "Feather", "Expand"};
   constexpr std::array<double, 3U> scalar_speeds{0.005, 0.25, 0.25};
   const gui::Rect scalar_strip = form.control();
   for (std::size_t index = 0U; index < scalar_properties.size(); ++index) {
@@ -606,10 +606,10 @@ MasksPanelFrame MasksPanel::draw(
     const int points_length =
         has_selected_point
             ? std::snprintf(points_text.data(), points_text.size(),
-                            "POINT %zu OF %zu", selected_index + 1U,
+                            "Point %zu of %zu", selected_index + 1U,
                             selected->points.size())
             : std::snprintf(points_text.data(), points_text.size(),
-                            "%zu POINTS", selected->points.size());
+                            "%zu points", selected->points.size());
     ctx.label(form.control(),
               std::string_view{points_text.data(),
                                static_cast<std::size_t>(
@@ -625,7 +625,7 @@ MasksPanelFrame MasksPanel::draw(
           MaskPointComponent::InX, MaskPointComponent::InY,
           MaskPointComponent::OutX, MaskPointComponent::OutY};
       constexpr std::array<std::string_view, 6U> labels{
-          "X", "Y", "IN X", "IN Y", "OUT X", "OUT Y"};
+          "X", "Y", "In X", "In Y", "Out X", "Out Y"};
       const std::array values{point->x, point->y, point->in_x, point->in_y,
                               point->out_x, point->out_y};
       // Two to a row: the point, then its in and out handles.
@@ -673,7 +673,7 @@ MasksPanelFrame MasksPanel::draw(
     const gui::Rect point_actions = form.control();
     if (action_button(ctx, gui::ui_id(id_, "mask.point.insert"),
                       gui::column(point_actions, 0U, 2U, gap),
-                      "INSERT POINT", authoring_enabled &&
+                      "Insert point", authoring_enabled &&
                           selected->points.size() <
                               scene::max_mask_points_per_mask)) {
       std::size_t insertion_index = selected->points.size();
@@ -686,7 +686,7 @@ MasksPanelFrame MasksPanel::draw(
     }
     if (action_button(ctx, gui::ui_id(id_, "mask.point.delete"),
                       gui::column(point_actions, 1U, 2U, gap),
-                      "DELETE POINT",
+                      "Delete point",
                       authoring_enabled && frame.selection.point.has_value() &&
                           selected->points.size() > 3U)) {
       frame.intent = MaskPointDeleteIntent{

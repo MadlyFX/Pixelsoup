@@ -4,19 +4,20 @@
 
 namespace mediaserver::editor::compositor_ui {
 
-[[nodiscard]] gui::UiColor port_color(const gui::UiContext &,
+[[nodiscard]] gui::UiColor port_color(const gui::UiContext &ctx,
                                       compositor::PortValueType type) noexcept {
+  const gui::Theme &theme = ctx.theme();
   switch (type) {
   case compositor::PortValueType::Image:
-    return gui::UiColor{0.380F, 0.741F, 0.949F, 1.0F};
+    return theme.port_image;
   case compositor::PortValueType::Effect:
-    return gui::UiColor{0.722F, 0.580F, 0.976F, 1.0F};
+    return theme.port_effect;
   case compositor::PortValueType::TransformSet:
-    return gui::UiColor{0.412F, 0.808F, 0.698F, 1.0F};
+    return theme.port_transform_set;
   case compositor::PortValueType::Filter:
-    return gui::UiColor{0.471F, 0.851F, 0.384F, 1.0F};
+    return theme.port_filter;
   }
-  return gui::UiColor{0.380F, 0.741F, 0.949F, 1.0F};
+  return theme.port_image;
 }
 
 [[nodiscard]] gui::UiColor comment_color(core::u8 index) noexcept {
@@ -94,13 +95,13 @@ compositor_category_color(const gui::UiContext &ctx,
   case CompositorNodeCategory::Input:
     return port_color(ctx, compositor::PortValueType::Image);
   case CompositorNodeCategory::Color:
-    return gui::UiColor{0.890F, 0.502F, 0.706F, 1.0F};
+    return ctx.theme().node_color;
   case CompositorNodeCategory::Keying:
-    return gui::UiColor{0.471F, 0.808F, 0.471F, 1.0F};
+    return ctx.theme().node_keying;
   case CompositorNodeCategory::Blur:
-    return gui::UiColor{0.553F, 0.635F, 0.976F, 1.0F};
+    return ctx.theme().node_blur;
   case CompositorNodeCategory::Texture:
-    return gui::UiColor{0.722F, 0.671F, 0.600F, 1.0F};
+    return ctx.theme().node_texture;
   case CompositorNodeCategory::Spatial:
     return port_color(ctx, compositor::PortValueType::TransformSet);
   case CompositorNodeCategory::Combine:
@@ -166,45 +167,45 @@ compositor_node_metrics(const gui::UiContext &ctx) {
 inline_values(compositor::NodeKind kind) noexcept {
   using P = CompositorProperty;
   static constexpr std::array<InlineValue, 1U> brightness{
-      {{"AMOUNT", P::BrightnessAmount, 0.01, 0.0, compositor::max_brightness,
+      {{"Amount", P::BrightnessAmount, 0.01, 0.0, compositor::max_brightness,
         2}}};
   static constexpr std::array<InlineValue, 1U> saturation{
-      {{"AMOUNT", P::SaturationAmount, 0.01, 0.0, compositor::max_saturation,
+      {{"Amount", P::SaturationAmount, 0.01, 0.0, compositor::max_saturation,
         2}}};
   static constexpr std::array<InlineValue, 1U> blur{
-      {{"RADIUS", P::BlurRadius, 0.10, 0.0, compositor::max_blur_radius, 1}}};
+      {{"Radius", P::BlurRadius, 0.10, 0.0, compositor::max_blur_radius, 1}}};
   static constexpr std::array<InlineValue, 2U> box_blur{
-      {{"RADIUS PX", P::BoxBlurRadius, 1.0, 0.0,
+      {{"Radius px", P::BoxBlurRadius, 1.0, 0.0,
         compositor::max_box_blur_radius, 0, true},
-       {"PASSES", P::BoxBlurPasses, 1.0, 1.0, compositor::max_box_blur_passes,
+       {"Passes", P::BoxBlurPasses, 1.0, 1.0, compositor::max_box_blur_passes,
         0, true}}};
   static constexpr std::array<InlineValue, 1U> directional_blur{
-      {{"LENGTH PX", P::DirectionalBlurLength, 0.10, 0.0,
+      {{"Length px", P::DirectionalBlurLength, 0.10, 0.0,
         compositor::max_directional_blur_length, 2}}};
   static constexpr std::array<InlineValue, 2U> contrast_pivot{
-      {{"CONTRAST", P::ContrastPivotContrast, 0.01,
+      {{"Contrast", P::ContrastPivotContrast, 0.01,
         scene::min_contrast_pivot_contrast, scene::max_contrast_pivot_contrast,
         3},
-       {"PIVOT", P::ContrastPivotPivot, 0.005, scene::min_contrast_pivot_pivot,
+       {"Pivot", P::ContrastPivotPivot, 0.005, scene::min_contrast_pivot_pivot,
         scene::max_contrast_pivot_pivot, 3}}};
   static constexpr std::array<InlineValue, 2U> white_balance{
-      {{"KELVIN", P::WhiteBalanceTemperatureKelvin, 25.0,
+      {{"Kelvin", P::WhiteBalanceTemperatureKelvin, 25.0,
         scene::min_white_balance_temperature_kelvin,
         scene::max_white_balance_temperature_kelvin, 0},
-       {"TINT", P::WhiteBalanceTint, 0.01, scene::min_white_balance_tint,
+       {"Tint", P::WhiteBalanceTint, 0.01, scene::min_white_balance_tint,
         scene::max_white_balance_tint, 3}}};
   static constexpr std::array<InlineValue, 1U> film_grain{
-      {{"AMOUNT", P::FilmGrainAmount, 0.005, scene::min_film_grain_amount,
+      {{"Amount", P::FilmGrainAmount, 0.005, scene::min_film_grain_amount,
         scene::max_film_grain_amount, 3}}};
   static constexpr std::array<InlineValue, 2U> radial_array{
-      {{"COUNT", P::RadialCount, 1.0, 1.0, compositor::max_radial_instances, 0,
+      {{"Count", P::RadialCount, 1.0, 1.0, compositor::max_radial_instances, 0,
         true},
-       {"RADIUS", P::RadialRadius, 0.05, 0.0, compositor::max_spatial_extent,
+       {"Radius", P::RadialRadius, 0.05, 0.0, compositor::max_spatial_extent,
         2}}};
   // VALUE is what LAYERS presents while nothing is wired to it.
   static constexpr std::array<InlineValue, 2U> merge{
-      {{"OPACITY", P::MergeOpacity, 0.005, 0.0, 1.0, 2},
-       {"VALUE", P::MergeValue, 0.01, 0.0, compositor::max_merge_value, 2,
+      {{"Opacity", P::MergeOpacity, 0.005, 0.0, 1.0, 2},
+       {"Value", P::MergeValue, 0.01, 0.0, compositor::max_merge_value, 2,
         false, 1}}};
   switch (kind) {
   case compositor::NodeKind::Brightness:
@@ -395,7 +396,7 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::BrightnessParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "AMOUNT %.2f",
+        text.data(), text.size(), "Amount %.2f",
         static_cast<double>(parameters != nullptr ? parameters->amount : 1.0F));
     break;
   }
@@ -403,7 +404,7 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::SaturationParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "AMOUNT %.2f",
+        text.data(), text.size(), "Amount %.2f",
         static_cast<double>(parameters != nullptr ? parameters->amount : 1.0F));
     break;
   }
@@ -411,7 +412,7 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::LevelsParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "MASTER %.2f / %.2f / %.2f",
+        text.data(), text.size(), "Master %.2f / %.2f / %.2f",
         static_cast<double>(
             parameters != nullptr ? parameters->master.input_black : 0.0F),
         static_cast<double>(parameters != nullptr ? parameters->master.gamma
@@ -424,7 +425,7 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::LiftGammaGainParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "L %.2f  G %.2f  GAIN %.2f",
+        text.data(), text.size(), "L %.2f  G %.2f  gain %.2f",
         static_cast<double>(parameters != nullptr ? parameters->lift.x : 0.0F),
         static_cast<double>(parameters != nullptr ? parameters->gamma.x : 1.0F),
         static_cast<double>(parameters != nullptr ? parameters->gain.x : 1.0F));
@@ -434,19 +435,19 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::ContrastPivotParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "CONTRAST %.2f  PIVOT %.2f",
+        text.data(), text.size(), "Contrast %.2f  pivot %.2f",
         static_cast<double>(parameters != nullptr ? parameters->contrast
                                                   : 1.0F),
         static_cast<double>(parameters != nullptr ? parameters->pivot : 0.5F));
     break;
   }
   case compositor::NodeKind::ColorMatrix:
-    return "3x3 RGB MATRIX + OFFSET";
+    return "3x3 RGB matrix + offset";
   case compositor::NodeKind::WhiteBalance: {
     const auto *parameters =
         std::get_if<compositor::WhiteBalanceParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "%.0f K  TINT %.2f",
+        text.data(), text.size(), "%.0f K  tint %.2f",
         static_cast<double>(parameters != nullptr
                                 ? parameters->temperature_kelvin
                                 : scene::d65_white_balance_temperature_kelvin),
@@ -457,7 +458,7 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::CurvesParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "MASTER %llu POINTS  RGB %u",
+        text.data(), text.size(), "Master %llu points  RGB %u",
         static_cast<unsigned long long>(
             parameters != nullptr ? parameters->master.points.size() : 2U),
         static_cast<unsigned>(parameters != nullptr &&
@@ -470,25 +471,25 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::FilmGrainParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "AMOUNT %.2f  %s",
+        text.data(), text.size(), "Amount %.2f  %s",
         static_cast<double>(parameters != nullptr ? parameters->amount : 0.0F),
         parameters != nullptr && parameters->mode == scene::FilmGrainMode::RGB
             ? "RGB"
-            : "MONO");
+            : "Mono");
     break;
   }
   case compositor::NodeKind::Blur: {
     const auto *parameters =
         std::get_if<compositor::BlurParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "RADIUS %.1f",
+        text.data(), text.size(), "Radius %.1f",
         static_cast<double>(parameters != nullptr ? parameters->radius : 0.0F));
     break;
   }
   case compositor::NodeKind::BoxBlur: {
     const auto *parameters =
         std::get_if<compositor::BoxBlurParameters>(&node.parameters);
-    length = std::snprintf(text.data(), text.size(), "RADIUS %u  PASSES %u",
+    length = std::snprintf(text.data(), text.size(), "Radius %u  passes %u",
                            parameters != nullptr ? parameters->radius_px : 0U,
                            parameters != nullptr ? parameters->passes : 1U);
     break;
@@ -497,7 +498,7 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::DirectionalBlurParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "LENGTH %.1f  ANGLE %.3f",
+        text.data(), text.size(), "Length %.1f  angle %.3f",
         static_cast<double>(parameters != nullptr ? parameters->length_px
                                                   : 0.0F),
         static_cast<double>(parameters != nullptr ? parameters->angle_turns
@@ -508,7 +509,7 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::ChromaKeyParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "TOLERANCE %.2f  MIX %.2f",
+        text.data(), text.size(), "Tolerance %.2f  mix %.2f",
         static_cast<double>(parameters != nullptr ? parameters->tolerance
                                                   : 0.1F),
         static_cast<double>(parameters != nullptr ? parameters->mix : 1.0F));
@@ -523,22 +524,22 @@ inline_values(compositor::NodeKind kind) noexcept {
                                                   : 0.0F),
         static_cast<double>(parameters != nullptr ? parameters->high_threshold
                                                   : 1.0F),
-        parameters != nullptr && parameters->invert ? "  INVERTED" : "");
+        parameters != nullptr && parameters->invert ? "  Inverted" : "");
     break;
   }
   case compositor::NodeKind::Matte: {
     const auto *parameters =
         std::get_if<compositor::MatteParameters>(&node.parameters);
     if (parameters == nullptr) {
-      return "ALPHA MATTE";
+      return "Alpha matte";
     }
-    return parameters->mode == compositor::MatteMode::Luma ? "LUMA MATTE"
-                                                           : "ALPHA MATTE";
+    return parameters->mode == compositor::MatteMode::Luma ? "Luma matte"
+                                                           : "Alpha matte";
   }
   case compositor::NodeKind::RadialArray: {
     const auto *parameters =
         std::get_if<compositor::RadialArrayParameters>(&node.parameters);
-    length = std::snprintf(text.data(), text.size(), "%u INSTANCES",
+    length = std::snprintf(text.data(), text.size(), "%u instances",
                            parameters != nullptr ? parameters->count : 0U);
     break;
   }
@@ -546,20 +547,20 @@ inline_values(compositor::NodeKind kind) noexcept {
     const auto *parameters =
         std::get_if<compositor::LedCarProcessParameters>(&node.parameters);
     length = std::snprintf(
-        text.data(), text.size(), "8 WALL + CEILING  ARRAY %.2f",
+        text.data(), text.size(), "8 wall + ceiling  array %.2f",
         static_cast<double>(parameters != nullptr ? parameters->array_scale
                                                   : 4.0F));
     break;
   }
   case compositor::NodeKind::Composite:
-    return "COMBINES IMAGE LAYERS";
+    return "Combines image layers";
   case compositor::NodeKind::Output:
-    return "PROGRAM IMAGE";
+    return "Program image";
   case compositor::NodeKind::Merge: {
     const auto *parameters =
         std::get_if<compositor::MergeParameters>(&node.parameters);
     if (parameters == nullptr) {
-      return "NORMAL";
+      return "Normal";
     }
     const std::string_view blend =
         merge_blend_labels[static_cast<std::size_t>(parameters->blend) %
@@ -616,46 +617,46 @@ inline_values(compositor::NodeKind kind) noexcept {
 
 [[nodiscard]] std::span<const std::string_view>
 compositor_parameter_labels(compositor::NodeKind kind) noexcept {
-  static constexpr std::array<std::string_view, 1U> amount{{"AMOUNT"}};
+  static constexpr std::array<std::string_view, 1U> amount{{"Amount"}};
   static constexpr std::array<std::string_view, 5U> levels{
-      {"IN BLACK", "IN WHITE", "GAMMA", "OUT BLACK", "OUT WHITE"}};
+      {"In black", "In white", "Gamma", "Out black", "Out white"}};
   static constexpr std::array<std::string_view, 9U> lift_gamma_gain{
-      {"LIFT R", "LIFT G", "LIFT B", "GAMMA R", "GAMMA G", "GAMMA B", "GAIN R",
-       "GAIN G", "GAIN B"}};
+      {"Lift R", "Lift G", "Lift B", "Gamma R", "Gamma G", "Gamma B", "Gain R",
+       "Gain G", "Gain B"}};
   static constexpr std::array<std::string_view, 2U> contrast_pivot{
-      {"CONTRAST", "PIVOT"}};
+      {"Contrast", "Pivot"}};
   static constexpr std::array<std::string_view, 12U> color_matrix{
-      {"RED FROM R", "RED FROM G", "RED FROM B", "GREEN FROM R", "GREEN FROM G",
-       "GREEN FROM B", "BLUE FROM R", "BLUE FROM G", "BLUE FROM B",
-       "RED OFFSET", "GREEN OFFSET", "BLUE OFFSET"}};
+      {"Red from R", "Red from G", "Red from B", "Green from R", "Green from G",
+       "Green from B", "Blue from R", "Blue from G", "Blue from B",
+       "Red offset", "Green offset", "Blue offset"}};
   static constexpr std::array<std::string_view, 2U> white_balance{
-      {"TEMPERATURE K", "TINT"}};
+      {"Temperature K", "Tint"}};
   static constexpr std::array<std::string_view, 2U> curves{
-      {"LAST POINT X", "LAST POINT Y"}};
+      {"Last point X", "Last point Y"}};
   static constexpr std::array<std::string_view, 5U> film_grain{
-      {"AMOUNT", "PIXEL SCALE", "CHROMA", "SEED", "MODE"}};
-  static constexpr std::array<std::string_view, 1U> blur{{"RADIUS"}};
+      {"Amount", "Pixel scale", "Chroma", "Seed", "Mode"}};
+  static constexpr std::array<std::string_view, 1U> blur{{"Radius"}};
   static constexpr std::array<std::string_view, 2U> box_blur{
-      {"RADIUS PX", "PASSES"}};
+      {"Radius px", "Passes"}};
   static constexpr std::array<std::string_view, 2U> directional_blur{
-      {"LENGTH PX", "ANGLE TURNS"}};
+      {"Length px", "Angle turns"}};
   static constexpr std::array<std::string_view, 4U> radial_array{
-      {"COUNT", "RADIUS", "START", "CENTER"}};
+      {"Count", "Radius", "Start", "Center"}};
   static constexpr std::array<std::string_view, 11U> led_car{
-      {"X", "Y", "Z", "YAW", "PITCH", "ROLL", "PLATE SCALE", "ARRAY SCALE",
-       "HORIZONTAL BLEND", "HEIGHT", "SCALE"}};
+      {"X", "Y", "Z", "Yaw", "Pitch", "Roll", "Plate scale", "Array scale",
+       "Horizontal blend", "Height", "Scale"}};
   static constexpr std::array<std::string_view, 9U> chroma_key{
-      {"KEY COLOUR", "KEY RED", "KEY GREEN", "KEY BLUE", "TOLERANCE",
-       "SOFTNESS", "EDGE PX", "SPILL", "MIX"}};
+      {"Key colour", "Key red", "Key green", "Key blue", "Tolerance",
+       "Softness", "Edge px", "Spill", "Mix"}};
   static constexpr std::array<std::string_view, 6U> luma_key{
-      {"LOW", "HIGH", "LOW SOFTNESS", "HIGH SOFTNESS", "MATTE", "MIX"}};
+      {"Low", "High", "Low softness", "High softness", "Matte", "Mix"}};
   static constexpr std::array<std::string_view, 3U> matte{
-      {"MODE", "MATTE", "CLAMP INPUT"}};
+      {"Mode", "Matte", "Clamp input"}};
   static constexpr std::array<std::string_view, 3U> merge{
-      {"BLEND", "OPACITY", "VALUE"}};
+      {"Blend", "Opacity", "Value"}};
   static constexpr std::array<std::string_view, 11U> background{
-      {"TYPE", "COLOUR A", "COLOUR B", "RED", "GREEN", "BLUE", "ALPHA",
-       "ANGLE TURNS", "CENTER X", "CENTER Y", "SIZE"}};
+      {"Type", "Colour A", "Colour B", "Red", "Green", "Blue", "Alpha",
+       "Angle turns", "Center X", "Center Y", "Size"}};
   switch (kind) {
   case compositor::NodeKind::Brightness:
   case compositor::NodeKind::Saturation:
@@ -823,7 +824,7 @@ parameter_panel_height(const compositor::GraphNode &node) noexcept {
       waits += " and ";
     }
     waits += wired ? "what feeds " : "";
-    waits += port.name;
+    waits += gui::sentence_case(port.name);
     waits += wired ? " is complete" : " is connected";
   }
   std::string reason = "Disabled until " + waits;
@@ -934,12 +935,15 @@ void draw_node(gui::UiContext &ctx, const NodeBox &node) {
   const gui::UiColor body = node.highlighted
                                 ? scale(ctx.theme().selection, 1.22F)
                                 : scale(ctx.theme().panel, 1.08F);
-  ctx.panel(node.bounds, body);
-  ctx.outline(node.bounds,
-              node.highlighted ? ctx.theme().accent : ctx.theme().widget_hover);
-  // A band in the node's colour inside the outline's top edge.
-  gui::Rect inside = gui::inset(node.bounds, 1.0F);
-  ctx.panel(gui::cut_top(inside, 4.0F), node.color);
+  ctx.rounded(node.bounds, body, ctx.theme().radius);
+  ctx.rounded_outline(node.bounds,
+                      node.highlighted ? ctx.theme().accent
+                                       : ctx.theme().widget_hover,
+                      ctx.theme().radius);
+  // A band in the node's colour along the top, clear of the corners.
+  ctx.rounded(gui::Rect{node.bounds.x + 7.0F, node.bounds.y + 2.0F,
+                        std::max(node.bounds.width - 14.0F, 0.0F), 3.0F},
+              node.color, 1.5F);
   // The title, and the detail under it overlapping its line by a pixel.
   const gui::Rect text =
       gui::inset(node.bounds, gui::Padding{9.0F, 7.0F, 7.0F, 0.0F});

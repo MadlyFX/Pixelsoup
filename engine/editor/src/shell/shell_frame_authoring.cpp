@@ -847,7 +847,7 @@ void EditorShell::Frame::navigate_stage_camera(const ViewportFrame &viewport,
   if (now < impl.fly_speed_shown_until &&
       impl.navigation_view == impl.stage_current) {
     char text[48]{};
-    std::snprintf(text, sizeof(text), "CAMERA SPEED %.2f", impl.fly_speed);
+    std::snprintf(text, sizeof(text), "Camera speed %.2f", impl.fly_speed);
     const gui::Rect badge{viewport.image.x + 8.0F,
                           viewport.image.bottom() - 32.0F,
                           156.0F, 24.0F};

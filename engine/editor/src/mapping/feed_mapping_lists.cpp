@@ -46,7 +46,7 @@ void FeedMappingPanel::draw_viewport_list(Frame &f) {
   f.list_column.emplace(list, column_metrics);
   gui::FormLayout &list_column = *f.list_column;
   ctx.label(gui::inset(list_column.next(feed_list_header_height, 0.0F), 3.0F, 0.0F),
-            "WINDOW VIEWPORTS", ctx.theme().text_muted);
+            "Window viewports", ctx.theme().text_muted);
 
   const output::OutputMap *const selected_viewport =
       selected_map_node_.has_value()
@@ -68,9 +68,9 @@ void FeedMappingPanel::draw_viewport_list(Frame &f) {
       feed_add_button_height, feed_add_button_step - feed_add_button_height);
   if (f.add_button(gui::ui_id(id_, "feed.add"), add_bounds,
                  !below_limit
-                     ? std::string_view{"VIEWPORT LIMIT"}
-                     : (can_add ? std::string_view{"+ ADD VIEWPORT"}
-                                : std::string_view{"CANVAS REQUIRED"}),
+                     ? std::string_view{"Viewport limit"}
+                     : (can_add ? std::string_view{"+ Add viewport"}
+                                : std::string_view{"Canvas required"}),
                  can_add)) {
     const scene::Canvas window =
         feed_window_raster(*add_index, canvas, hardware);
@@ -288,15 +288,15 @@ void FeedMappingPanel::draw_surface_list(Frame &f) {
   list_column.space(7.0F);
   ctx.label(gui::inset(list_column.next(feed_details_label_height, 3.0F), 3.0F,
                        0.0F),
-            "PROJECTION SURFACES", ctx.theme().text_muted);
+            "Projection surfaces", ctx.theme().text_muted);
   const bool can_add_surface =
       scene::valid(canvas) &&
       feed_map.surfaces.size() < output::max_projection_surfaces;
   if (f.add_button(gui::ui_id(id_, "feed.surface.add"),
                  list_column.next(feed_add_button_height,
                              feed_add_button_step - feed_add_button_height),
-                 can_add_surface ? std::string_view{"+ ADD SURFACE"}
-                                 : std::string_view{"SURFACE LIMIT"},
+                 can_add_surface ? std::string_view{"+ Add surface"}
+                                 : std::string_view{"Surface limit"},
                  can_add_surface)) {
     frame.surface_add =
         FeedSurfaceAddRequest{default_surface_name(feed_map.surfaces.size()),
@@ -305,8 +305,8 @@ void FeedMappingPanel::draw_surface_list(Frame &f) {
   if (f.add_button(gui::ui_id(id_, "feed.surface.import-mesh"),
                  list_column.next(feed_add_button_height,
                              feed_surface_row_step - feed_add_button_height),
-                 can_add_surface ? std::string_view{"+ IMPORT UV MESH"}
-                                 : std::string_view{"SURFACE LIMIT"},
+                 can_add_surface ? std::string_view{"+ Import UV mesh"}
+                                 : std::string_view{"Surface limit"},
                  can_add_surface)) {
     FeedSurfaceAddRequest request{
         default_mesh_surface_name(feed_map.surfaces.size()),
@@ -367,7 +367,7 @@ void FeedMappingPanel::draw_surface_list(Frame &f) {
       }
     } else {
       ctx.label(name_bounds,
-                surface.name.empty() ? std::string_view{"UNTITLED SURFACE"}
+                surface.name.empty() ? std::string_view{"Untitled surface"}
                                      : std::string_view{surface.name},
                 surface.locked
                     ? ctx.theme().text_muted

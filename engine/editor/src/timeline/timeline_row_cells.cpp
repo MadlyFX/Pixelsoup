@@ -799,7 +799,7 @@ void TimelinePanel::layer_list_cell(RowContext &rc) {
                                            : alpha(row_theme.text, 0.45F)));
   }
   if (row.surface) {
-    ctx.label(gui::Rect{lock_x - 60.0F, y, 56.0F, row.height}, "SURFACE",
+    ctx.label(gui::Rect{lock_x - 60.0F, y, 56.0F, row.height}, "Surface",
               row_theme.text_muted);
     if (row_flag_toggle(ctx, gui::ui_id(id_, "surface lock", row.node.value()),
                         lock_bounds, RowFlag::Locked, row.locked,
@@ -1887,7 +1887,7 @@ void TimelinePanel::draw_clip_label(RowContext &rc) {
       name += "  Source " + std::to_string(clip_timing.source_in);
     }
     if (clip_element->media_resolution == scene::MediaResolution::Half) {
-      name += "  HALF";
+      name += "  half";
     }
     if (!clip_element->on_air) {
       name += "  off air";

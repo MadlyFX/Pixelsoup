@@ -9,7 +9,7 @@ void EditorShell::Frame::render_views() {
   program_preview_ok = false;
   program_preview_held = false;
   program_mapping_unavailable = false;
-  program_preview_fault = std::string_view{"PROGRAM PREVIEW FAILED"};
+  program_preview_fault = std::string_view{"Program preview failed"};
   std::optional<scene::Scene> sampled_program_scene;
   std::optional<scene::Scene> sampled_transition_from;
   std::optional<scene::Scene> sampled_transition_to;
@@ -78,7 +78,7 @@ void EditorShell::Frame::render_views() {
             const compositor::CompositorGraph *graph,
             const output::OutputMap *map) -> const rhi::Texture * {
       if (!program_targets_ready) {
-        program_preview_fault = "PROGRAM TARGETS UNAVAILABLE";
+        program_preview_fault = "Program targets unavailable";
         return nullptr;
       }
       // Program composites through the graph of the scene it is showing, not
@@ -125,7 +125,7 @@ void EditorShell::Frame::render_views() {
                 impl.program_to_renderer.scene_linear_output() ||
             !impl.program_mixer.render(commands, *from_target, *to_target,
                                        switcher.transition_mix)) {
-          program_preview_fault = "PROGRAM TRANSITION RENDER FAILED";
+          program_preview_fault = "Program transition render failed";
           return nullptr;
         }
         return &impl.program_mixer.target();
@@ -136,7 +136,7 @@ void EditorShell::Frame::render_views() {
       observe_readiness(impl.program_renderer);
       if (rendered == nullptr) {
         program_preview_fault = renderer_readiness->satisfied
-                                    ? "PROGRAM RENDER FAILED"
+                                    ? "Program render failed"
                                     : renderer_readiness->headline();
       }
       return rendered;
@@ -160,7 +160,7 @@ void EditorShell::Frame::render_views() {
                                 program_extent.preview_height},
               program_scene_linear, scene::whole(scene.canvas));
       if (picture != nullptr && !program_preview_ok) {
-        program_preview_fault = "PROGRAM DISPLAY TRANSFORM FAILED";
+        program_preview_fault = "Program display transform failed";
       }
     } else {
       // The output's whole window, as the node presenting it draws it: every
@@ -178,7 +178,7 @@ void EditorShell::Frame::render_views() {
             !impl.program_display.adopt_wall_color(
                 map.surface, map.resolved_surface->color)) {
           program_preview_ok = false;
-          program_preview_fault = "PROGRAM WALL COLOUR UNAVAILABLE";
+          program_preview_fault = "Program wall colour unavailable";
         }
       }
       for (const output::OutputMap &map : program_window) {
@@ -199,7 +199,7 @@ void EditorShell::Frame::render_views() {
                                            program_scene_linear, map.source,
                                            map.surface);
         if (picture != nullptr && !program_preview_ok) {
-          program_preview_fault = "PROGRAM DISPLAY TRANSFORM FAILED";
+          program_preview_fault = "Program display transform failed";
         }
       }
     }
@@ -234,11 +234,11 @@ void EditorShell::Frame::render_views() {
     }
     if (impl.visible_program) {
       if (assets_allowed && program_preview_ok) program_preview_ok = commands.blit(*program_texture, *impl.visible_program, rhi::Filter::Nearest);
-      else { program_preview_held = true; program_preview_ok = true; program_preview_fault = "PROGRAM WAITING FOR ASSET COHORT"; }
+      else { program_preview_held = true; program_preview_ok = true; program_preview_fault = "Program waiting for asset cohort"; }
       program_texture = &*impl.visible_program;
     } else {
       program_preview_ok = false;
-      program_preview_fault = "PROGRAM RETAINED TARGET UNAVAILABLE";
+      program_preview_fault = "Program retained target unavailable";
     }
     if (!program_preview_ok || program_preview_held) next_asset_gate = impl.asset_gate;
 
@@ -330,13 +330,13 @@ void EditorShell::Frame::render_views() {
           rendered_stage != nullptr ? display.color_state()
                                     : render::DisplayLutState::Ready);
       if (!stage_targets_ready[index]) {
-        status = {false, "STAGE TARGETS UNAVAILABLE",
+        status = {false, "Stage targets unavailable",
                   "The Stage render target could not be created."};
       } else if (!renderer.renderer_readiness().satisfied) {
-        status = {false, "STAGE RENDER UNAVAILABLE",
+        status = {false, "Stage render unavailable",
                   std::string{renderer.renderer_readiness().headline()}};
       } else if (!stage_ok && status.headline.empty()) {
-        status = {false, "STAGE RENDER FAILED", "Check Renderer diagnostics."};
+        status = {false, "Stage render failed", "Check Renderer diagnostics."};
       }
       if (!stage_ok) {
         static_cast<void>(commands.clear(display.target(),
@@ -409,7 +409,7 @@ void EditorShell::Frame::render_views() {
           viewer.texture = nullptr;
           viewer.fault =
               viewer.renderer->renderer_readiness().satisfied
-                  ? std::string{"ASSET VIEWER RENDER FAILED"}
+                  ? std::string{"Asset Viewer render failed"}
                   : std::string{
                         viewer.renderer->renderer_readiness().headline()};
         }
@@ -479,7 +479,7 @@ void EditorShell::Frame::render_views() {
           viewer.texture = nullptr;
           viewer.fault =
               viewer.renderer->renderer_readiness().satisfied
-                  ? std::string{"ASSET VIEWER RENDER FAILED"}
+                  ? std::string{"Asset Viewer render failed"}
                   : std::string{
                         viewer.renderer->renderer_readiness().headline()};
         }
@@ -491,10 +491,10 @@ void EditorShell::Frame::render_views() {
     auto submitted = device.submit(std::move(commands));
     if (!submitted) {
       program_preview_ok = false;
-      program_preview_fault = "PROGRAM SUBMIT FAILED";
+      program_preview_fault = "Program submit failed";
       impl.canvas_preview_valid = false;
       canvas_stage_texture = nullptr;
-      impl.stage_assets = {false, "STAGE SUBMIT FAILED",
+      impl.stage_assets = {false, "Stage submit failed",
                            "The Stage image could not be submitted to the GPU."};
       for (std::size_t index = 0U; index < stage_view_count; ++index) {
         impl.stage_views[index].assets = impl.stage_assets;
@@ -653,7 +653,7 @@ void EditorShell::Frame::render_views() {
     program_preview_ok = true;
     program_preview_held = true;
   } else {
-    program_preview_fault = "PROGRAM GPU BUSY";
+    program_preview_fault = "Program GPU busy";
   }
   // The same pressure leaves the Preview canvas on its last whole picture.
   if (!acquired && program_canvas_stage && impl.canvas_preview_valid &&
@@ -717,10 +717,10 @@ void EditorShell::Frame::render_views() {
     impl.look_stale=authored_stage.publication_revision.empty() && render::baked_lighting_stale(authored_stage);
   }
   bake_activity = impl.look_stale
-      ? "STALE LIGHTING: static inputs changed. Rebake GI/reflections or disable them before publishing." : impl.bake_message;
+      ? "Stale lighting: static inputs changed. Rebake GI/reflections or disable them before publishing." : impl.bake_message;
   if (impl.look_stale && !impl.bake_message.empty() && impl.bake_message != "Bake queued"
       && !impl.bake_message.starts_with("Bake complete"))
-    bake_activity = "STALE LIGHTING: " + impl.bake_message + " Rebake before publishing.";
+    bake_activity = "Stale lighting: " + impl.bake_message + " Rebake before publishing.";
   if (impl.bake_job) {
     const auto& progress = impl.bake_job->progress();
     bake_activity = std::string{render::bake_stage_label(progress.stage.load())};

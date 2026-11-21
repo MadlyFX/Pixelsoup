@@ -21,7 +21,7 @@ std::string compositor_scene_layer_detail(
   if (element != elements.end()) {
     return element_display_name(*element);
   }
-  return "OBJECT #" + std::to_string(scene_node.value());
+  return "Object #" + std::to_string(scene_node.value());
 }
 
 std::string_view compositor_diagnostic_message(
@@ -38,7 +38,7 @@ std::string_view compositor_diagnostic_message(
   case compositor::DiagnosticCode::UnknownPort:
     return "A wire references a missing port";
   case compositor::DiagnosticCode::IncompatiblePorts:
-    return "A wire joins different kinds of port; filters go into FILTERS";
+    return "A wire joins different kinds of port; filters go into Filters";
   case compositor::DiagnosticCode::DuplicateInput:
     return "An input already has a connection";
   case compositor::DiagnosticCode::MissingOutput:
@@ -80,9 +80,9 @@ void draw_compositor_drop_target(gui::UiContext &ctx, const gui::Rect &bounds,
   gui::Rect canvas = bounds;
   static_cast<void>(gui::cut_top(canvas, compositor_toolbar_height));
   const bool hovered = canvas.contains(ctx.pointer_x(), ctx.pointer_y());
-  std::string label{hovered ? "RELEASE TO ADD NODE  ·  "
-                            : "DROP IN NODE GRAPH  ·  "};
-  label += item_name.empty() ? "ITEM" : item_name;
+  std::string label{hovered ? "Release to add node  ·  "
+                            : "Drop in node graph  ·  "};
+  label += item_name.empty() ? "Item" : item_name;
   draw_drop_target(ctx, canvas, label, hovered, 360.0F);
 }
 
@@ -303,13 +303,15 @@ void CompositorPanel::draw_wire_drop(gui::UiContext &ctx,
   draw_port_shape(ctx, drop.type, drop.x, drop.y,
                   std::max(4.0F, 6.0F * view_.zoom), ctx.theme().text);
   std::string label{what};
-  label += "  -  INSERT AFTER ";
+  label += "  -  Insert after ";
   label += drop.after;
   const float width = std::ceil(ctx.font_width(label)) + 16.0F;
   const float height = ctx.line_height() + 8.0F;
   const gui::Rect badge{drop.x + 12.0F, drop.y + 10.0F, width, height};
-  ctx.panel(badge, with_alpha(ctx.theme().background, 0.92F));
-  ctx.outline(badge, port_color(ctx, drop.type));
+  ctx.rounded(badge, with_alpha(ctx.theme().background, 0.92F),
+              ctx.theme().radius_small);
+  ctx.rounded_outline(badge, port_color(ctx, drop.type),
+                      ctx.theme().radius_small);
   ctx.label(gui::Rect{badge.x + 8.0F, badge.y, badge.width - 8.0F,
                       badge.height},
             label, ctx.theme().text);
@@ -470,14 +472,15 @@ void CompositorPanel::draw_port_drop(gui::UiContext &ctx,
   draw_port_shape(ctx, drop.type, drop.x, drop.y, radius, color);
   // The label sits left of the port, where the new node will arrive.
   std::string label{what};
-  label += drop.occupied.has_value() ? "  -  REPLACE " : "  -  CONNECT TO ";
-  label += drop.name;
+  label += drop.occupied.has_value() ? "  -  Replace " : "  -  Connect to ";
+  label += gui::sentence_case(drop.name);
   const float width = std::ceil(ctx.font_width(label)) + 16.0F;
   const float height = ctx.line_height() + 8.0F;
   const gui::Rect badge{drop.x - radius - 10.0F - width,
                         drop.y - height * 0.5F, width, height};
-  ctx.panel(badge, with_alpha(ctx.theme().background, 0.92F));
-  ctx.outline(badge, color);
+  ctx.rounded(badge, with_alpha(ctx.theme().background, 0.92F),
+              ctx.theme().radius_small);
+  ctx.rounded_outline(badge, color, ctx.theme().radius_small);
   ctx.label(gui::Rect{badge.x + 8.0F, badge.y, badge.width - 8.0F,
                       badge.height},
             label, ctx.theme().text);

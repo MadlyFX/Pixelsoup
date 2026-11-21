@@ -53,6 +53,12 @@ block, and dims it with the theme's text level at night. Everything around
 the sprites - floor, cables, sockets, name tags - still takes its colours
 from `Theme`.
 
+A picture is not a meaning either: a plain white tint that fades an image and
+the black ground behind the picture stay written out. The
+`mediaserver.editor_inline_colour_guard` test scans `engine/editor` and fails
+on any other colour written as numbers (`gui::UiColor{0.2F, ...}`); its short
+allowlist names each exception and why.
+
 | Theme colour | Means | Never use it for |
 | --- | --- | --- |
 | `good` (green) | On air, healthy, playing | Decoration or selection |

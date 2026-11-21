@@ -140,6 +140,81 @@ struct Theme final {
     // marks is what the floor sees. Like the gizmo it is drawn over the
     // picture and keeps its value at night.
     UiColor pointer{1.0F, 0.16F, 0.12F, 1.0F};
+    // The rest of what a 3D view draws over the picture, all kept at their
+    // daylight value at night like the gizmo: the ground grid's minor and
+    // major lines, the world axes through it (the gizmo hues held back so
+    // they never compete with a handle), an unselected camera's frustum,
+    // and the rubber band a drag-select draws.
+    UiColor grid_minor{0.22F, 0.28F, 0.36F, 0.18F};
+    UiColor grid_major{0.30F, 0.38F, 0.48F, 0.34F};
+    UiColor grid_axis_x{0.72F, 0.18F, 0.18F, 0.45F};
+    UiColor grid_axis_y{0.22F, 0.62F, 0.24F, 0.50F};
+    UiColor grid_axis_z{0.16F, 0.34F, 0.82F, 0.50F};
+    UiColor camera_frustum{0.55F, 0.62F, 0.76F, 0.72F};
+    UiColor marquee{0.45F, 0.70F, 1.0F, 0.95F};
+    // The backing plate under a caption, badge, notice or menu drawn over
+    // the picture, so its words read on any image; and the plate under a
+    // warning there, tinted toward `warning`.
+    UiColor overlay{0.03F, 0.04F, 0.05F, 0.86F};
+    UiColor overlay_warning{0.12F, 0.04F, 0.04F, 0.90F};
+    // The dark under a floating menu card, and the dim laid over the whole
+    // workspace behind a modal dialog.
+    UiColor shadow{0.0F, 0.0F, 0.0F, 0.35F};
+    UiColor scrim{0.0F, 0.0F, 0.0F, 0.55F};
+    // Ink on a lit lamp: the word on a filled state pill, and the word on
+    // GO while the cue key is lit (a dark cue tone, so the key still reads
+    // as one magenta part). The fills keep their value at night, so do these.
+    UiColor lamp_ink{0.04F, 0.05F, 0.06F, 1.0F};
+    UiColor cue_ink{0.16F, 0.03F, 0.13F, 1.0F};
+    // The word on a menu-bar button that is engaged: a cool white over
+    // `widget_active`.
+    UiColor text_engaged{0.920F, 0.970F, 1.000F, 1.0F};
+    // The mark beside an object in the outliner, Timeline and Compositor
+    // overview: neutral, so attention stays on selection and content.
+    UiColor object_mark{0.48F, 0.53F, 0.58F, 1.0F};
+
+    // A colour channel of the picture - red, green and blue - wherever a
+    // grade, a curve or a channel mixer names one. Kept apart from the gizmo
+    // axes, which mean world directions: these mean image channels.
+    UiColor channel_red{0.95F, 0.28F, 0.28F, 1.0F};
+    UiColor channel_green{0.24F, 0.82F, 0.42F, 1.0F};
+    UiColor channel_blue{0.30F, 0.52F, 1.0F, 1.0F};
+    // The stripe down a Colour Correction section that is not about one
+    // channel: Lift/Gamma/Gain, Contrast/Pivot and White Balance.
+    UiColor grade_lift_gamma_gain{0.94F, 0.62F, 0.24F, 1.0F};
+    UiColor grade_contrast{0.72F, 0.48F, 0.98F, 1.0F};
+    UiColor grade_white_balance{0.98F, 0.70F, 0.42F, 1.0F};
+    // The cool and warm ends of a white balance mark.
+    UiColor white_balance_cool{0.35F, 0.62F, 1.0F, 1.0F};
+    UiColor white_balance_warm{1.0F, 0.58F, 0.25F, 1.0F};
+
+    // What a Compositor wire carries, by port type: one hue per type so a
+    // wire that will not connect is visibly the wrong kind.
+    UiColor port_image{0.380F, 0.741F, 0.949F, 1.0F};
+    UiColor port_effect{0.722F, 0.580F, 0.976F, 1.0F};
+    UiColor port_transform_set{0.412F, 0.808F, 0.698F, 1.0F};
+    UiColor port_filter{0.471F, 0.851F, 0.384F, 1.0F};
+    // A Compositor node's category, on its title bar and in the node search.
+    // Inputs share `port_image` and spatial nodes `port_transform_set`.
+    UiColor node_color{0.890F, 0.502F, 0.706F, 1.0F};
+    UiColor node_keying{0.471F, 0.808F, 0.471F, 1.0F};
+    UiColor node_blur{0.553F, 0.635F, 0.976F, 1.0F};
+    UiColor node_texture{0.722F, 0.671F, 0.600F, 1.0F};
+    // The Effects stage in the Compositor's scene overview.
+    UiColor node_effects{0.780F, 0.318F, 0.922F, 1.0F};
+
+    // Hardware Map devices and cables that are not render servers or
+    // operator machines (those take `accent` and `keyframe`): LED
+    // processors, LED walls, and a video cable (a network one is `keyframe`).
+    // The sprite art keeps its own palette; these colour what is drawn
+    // around it.
+    UiColor device_led_processor{0.69F, 0.38F, 0.94F, 1.0F};
+    UiColor device_led_wall{0.18F, 0.78F, 0.72F, 1.0F};
+    UiColor signal_video{0.76F, 0.36F, 0.94F, 1.0F};
+    // Feed Mapping's unlit raster: the whole output canvas, and each output
+    // window on it, darker than any panel so the mapped screens stand out.
+    UiColor feed_canvas{0.012F, 0.016F, 0.025F, 1.0F};
+    UiColor feed_window{0.018F, 0.023F, 0.034F, 1.0F};
 
     float padding{6.0F};
 
@@ -382,6 +457,10 @@ enum class Icon : core::u8 {
     PenTool,
     // A ramp's line between its two ends, across a frame: the gradient tool.
     GradientTool,
+    // An arrow pointing left or right: back to the previous thing viewed,
+    // or forward again.
+    Back,
+    Forward,
 };
 void draw_icon(
     UiDrawList& list,

@@ -226,7 +226,7 @@ void EditorShell::Frame::draw_stage_panel(const gui::Rect &bounds) {
       }
     } else if (!color_sample_active && !laser_active) {
       draw_panel_warning(ui, area, 38.0F, 312.0F, true,
-                         "TRANSITION ACTIVE - REHEARSAL LOCKED");
+                         "Transition active - rehearsal locked");
     }
     // The camera is the operator's own view, so it navigates through a
     // rehearsal lock and while masks are authored, though a mask tool keeps
@@ -675,7 +675,7 @@ void EditorShell::Frame::draw_program_panel(const gui::Rect &bounds) {
         program_canvas_stage
             ? std::string_view{"Preparing the Preview canvas"}
             : (program_mapping_unavailable
-                   ? std::string_view{"OUTPUT MAPPING UNAVAILABLE"}
+                   ? std::string_view{"Output mapping unavailable"}
                    : program_preview_fault);
     const float label_width = ui.font_width(fault);
     ui.label(gui::Rect{content.x +
@@ -776,10 +776,10 @@ void EditorShell::Frame::draw_program_panel(const gui::Rect &bounds) {
                 static_cast<int>(renderer_status.size()), renderer_status.data());
   const std::string_view state_text =
       program_canvas_stage ? "Preview"
-      : !program_preview_ok ? "FAULT"
-      : program_assets.waiting && !program_preview_held ? "WAIT"
-      : program_preview_held ? "HOLD"
-      : (timeline.playing ? "PLAYING" : "PAUSED");
+      : !program_preview_ok ? "Fault"
+      : program_assets.waiting && !program_preview_held ? "Wait"
+      : program_preview_held ? "Hold"
+      : (timeline.playing ? "Playing" : "Paused");
   const gui::UiColor state_color =
       program_canvas_stage ? ui.theme().preview
       : !program_preview_ok || program_preview_held || program_assets.waiting

@@ -202,14 +202,14 @@ void ProjectSettingsPanel::draw_feeds(gui::UiContext &ctx,
                                       ProjectSettingsFrame &result) {
   const gui::Metrics &m = ctx.theme().metrics;
   const gui::Rect feeds_heading = form.heading();
-  ctx.label(feeds_heading, "TRACKING FEEDS", ctx.theme().accent);
+  ctx.label(feeds_heading, "Tracking feeds", ctx.theme().accent);
   ctx.tooltip(feeds_heading,
               "Each feed is one tracking system the Director listens to. "
               "Pick a camera's feed and rigid body in the Inspector.");
   {
     gui::Rect strip = form.control();
     if (preferences_button(ctx, gui::ui_id(id_, "feeds.add"),
-                           gui::cut_left(strip, m.button_width), "NEW FEED",
+                           gui::cut_left(strip, m.button_width), "New feed",
                            true)) {
       result.add_tracking_source = true;
     }
@@ -395,7 +395,7 @@ ProjectSettingsPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
     }
   }
   const ModalCard modal = begin_modal(
-      ctx, bounds, project_settings_card_height, "PROJECT SETTINGS");
+      ctx, bounds, project_settings_card_height, "Project settings");
 
   // The intro and the category tabs stay put; only the category's pane
   // scrolls.
@@ -437,14 +437,14 @@ ProjectSettingsPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
       scroll_.reset();
     }
   };
-  tab(Category::Tracking, "project.tab.tracking", "TRACKING", 0U);
-  tab(Category::Feeds, "project.tab.feeds", "FEEDS", 1U);
-  tab(Category::Lens, "project.tab.lens", "LENS", 2U);
+  tab(Category::Tracking, "project.tab.tracking", "Tracking", 0U);
+  tab(Category::Feeds, "project.tab.feeds", "Feeds", 1U);
+  tab(Category::Lens, "project.tab.lens", "Lens", 2U);
 
   gui::FormLayout form{body, m, scroll_.begin(ctx, body)};
 
   if (category_ == Category::Tracking) {
-    ctx.label(form.heading(), "INNER FRUSTUM", ctx.theme().accent);
+    ctx.label(form.heading(), "Inner frustum", ctx.theme().accent);
     static_cast<void>(ctx.checkbox(
         gui::ui_id(id_, "icvfx.enabled"), form.control(),
         renderer_draft_.icvfx.inner_frustum,
@@ -513,7 +513,7 @@ ProjectSettingsPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   // sampled controls carried beside the tracked pose, so making them sliders in
   // this dialog would tempt an operator to put live frame state in the project.
   if (category_ == Category::Lens) {
-    ctx.label(form.heading(), "LENS CALIBRATION", ctx.theme().accent);
+    ctx.label(form.heading(), "Lens calibration", ctx.theme().accent);
     const bool camera_available = state.camera_node != doc::NodeId{};
     const bool lens_enabled = lens_draft_.has_value();
     constexpr float lens_choice_width = 116.0F;
@@ -523,13 +523,13 @@ ProjectSettingsPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
     gui::Rect choices = projection.field;
     if (preferences_button(ctx, gui::ui_id(id_, "lens.calibrated"),
                            gui::cut_left(choices, lens_choice_width),
-                           "CALIBRATED", camera_available && !lens_enabled)) {
+                           "Calibrated", camera_available && !lens_enabled)) {
       lens_draft_ = scene::LensProfile{};
     }
     static_cast<void>(gui::cut_left(choices, m.gap));
     if (preferences_button(ctx, gui::ui_id(id_, "lens.legacy"),
                            gui::cut_left(choices, lens_choice_width),
-                           "LEGACY FOV", camera_available && lens_enabled)) {
+                           "Legacy FOV", camera_available && lens_enabled)) {
       lens_draft_.reset();
     }
     if (camera_available) {
@@ -631,13 +631,13 @@ ProjectSettingsPanel::draw(gui::UiContext &ctx, const gui::Rect &bounds,
   static_cast<void>(gui::cut_right(buttons, m.gap));
   const gui::Rect cancel_button = gui::cut_right(buttons, m.button_width);
   const bool reset = preferences_button(
-      ctx, gui::ui_id(id_, "project.reset"), defaults_button, "DEFAULTS",
+      ctx, gui::ui_id(id_, "project.reset"), defaults_button, "Defaults",
       renderer_draft_.icvfx != scene::IcvfxSettings{} ||
           lens_draft_.has_value());
   const bool cancelled = preferences_button(
-      ctx, gui::ui_id(id_, "project.cancel"), cancel_button, "CANCEL", true);
+      ctx, gui::ui_id(id_, "project.cancel"), cancel_button, "Cancel", true);
   const bool applied = preferences_button(ctx, gui::ui_id(id_, "project.apply"),
-                                          apply_button, "APPLY", changed);
+                                          apply_button, "Apply", changed);
   const bool dismissed =
       end_modal(ctx, gui::ui_id(id_, "project.scrim"), bounds, modal);
 

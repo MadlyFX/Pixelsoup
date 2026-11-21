@@ -741,9 +741,9 @@ void ViewportPanel::draw_mask_overlay(MaskFrame& f) {
     if (!frame.mapping_valid) {
         const gui::Rect notice{frame.image.x + 8.0F, frame.image.y + 8.0F,
                                244.0F, 23.0F};
-        ctx.panel(notice, gui::UiColor{0.12F, 0.04F, 0.04F, 0.90F});
+        ctx.panel(notice, ctx.theme().overlay_warning);
         ctx.label(gui::inset(notice, 6.0F, 0.0F),
-                  "SOURCE MASK MAPPING UNAVAILABLE", ctx.theme().warning);
+                  "Source mask mapping unavailable", ctx.theme().warning);
     }
     // A Masks tab changes what clicking the picture means. Keep that mode
     // visible in both Stage and Program Output instead of making a failed
@@ -761,8 +761,7 @@ void ViewportPanel::draw_mask_overlay(MaskFrame& f) {
     const gui::Rect selection_notice_bounds = gui::centered(
         foot, std::min(foot.width, std::ceil(ctx.font_width(selection_notice)) + 16.0F),
         foot.height);
-    ctx.panel(selection_notice_bounds,
-              gui::UiColor{0.03F, 0.04F, 0.05F, 0.90F});
+    ctx.panel(selection_notice_bounds, ctx.theme().overlay);
     ctx.label(gui::inset(selection_notice_bounds, 8.0F, 0.0F),
               selection_notice, ctx.theme().text_muted);
     ctx.tooltip(selection_notice_bounds,
@@ -779,7 +778,7 @@ void ViewportPanel::draw_mask_overlay(MaskFrame& f) {
                                          : ctx.theme().widget));
     ctx.panel(coverage_button, coverage_body);
     ctx.label(coverage_button,
-              input.coverage_visible ? "COVERAGE ON" : "COVERAGE",
+              input.coverage_visible ? "Coverage on" : "Coverage",
               ctx.theme().text);
     ctx.pop_clip();
 
