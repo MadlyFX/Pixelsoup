@@ -2959,3 +2959,9 @@ A request the project refuses - an edit, an undo, a scene or publish request
 that no longer fits the document - is dropped and reported in the status bar
 as, for example, KEYFRAME EDIT NOT APPLIED. The show keeps running and the
 rest of the project is untouched; the log names the exact step.
+
+The colour of the status bar line says what kind of line it is. Green is
+something that happened or is under way, such as ASSET IMPORTED. Amber is a
+request that was refused or something to look at, such as a rejected edit or
+ASSETS INCOMPLETE - SEE LIBRARY. Red is a failure, such as a project that
+could not be saved or loaded or an import that failed.

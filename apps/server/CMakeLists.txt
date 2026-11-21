@@ -201,6 +201,9 @@ if(BUILD_TESTING)
     mediaserver_server_test(project_loader)
     # The memory fields on the node status line: formatting only, plus a
     # live read of this process's private bytes on Windows.
+    # The status bar line keeps what kind of line it is: a failure stays a
+    # failure until the next message replaces it.
+    mediaserver_server_test(status_message)
     mediaserver_server_test(status_memory)
     # The node's frame pacer is a metronome, not the timeline: built from
     # launch options, it has to run past the show range they carry.

@@ -1161,7 +1161,7 @@ PhaseExit DirectorShowLoop::project_stage_contents(DirectorTick &tick,
         scene_model.cameras(stage_scene_frame.id);
     authored_tracking_sources =
         scene_model.tracking_sources();
-    if (scene_model.linked_error()) project_message = "Linked scene: " + scene_model.linked_error()->message;
+    if (scene_model.linked_error()) project_message = StatusMessage::error("Linked scene: " + scene_model.linked_error()->message);
     elements = scene_elements(
         scheduler, stage_scene_frame, stage_clips,
         stage_show_frame.value(), stage_lanes, stage_cameras,
@@ -1340,7 +1340,7 @@ void DirectorShowLoop::project_switcher_and_links(DirectorTick &tick,
     changed_library_assets = still_changed_library_sources(
         director_asset_registry, changed_library_sources);
     project_view = editor::EditorProjectState{
-        project_path, project_message,
+        project_path, project_message.text(), project_message.severity(),
         project_explicitly_dirty ||
             project_content_changed(saved_project_snapshot,
                                     scheduler.projected_document()),

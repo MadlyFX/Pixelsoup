@@ -73,7 +73,7 @@ void DirectorShowLoop::write_project_files() {
         }();
         const bool installed = !saved && saved.error().committed;
         if (!saved && !installed) {
-            project_message = project_file_failure("SAVING", saved.error());
+            project_message = StatusMessage::error(project_file_failure("SAVING", saved.error()));
             std::cerr << "could not save project '" << write.request.path
                       << "' (code "
                       << static_cast<unsigned>(saved.error().code) << ')';
@@ -105,8 +105,9 @@ void DirectorShowLoop::write_project_files() {
             }
             recent_project_to_remember = project_path;
             project_message =
-                installed ? "ERROR SAVE: DURABILITY NOT CONFIRMED"
-                          : "PROJECT SAVED";
+                installed ? StatusMessage::error(
+                                "ERROR SAVE: DURABILITY NOT CONFIRMED")
+                          : StatusMessage{"PROJECT SAVED"};
             if (installed) {
                 std::cerr << "project '" << write.request.path
                           << "' was replaced, but durable directory "
@@ -266,8 +267,8 @@ void DirectorShowLoop::refuse_operator_request(std::string_view what,
     drop_pending_requests();
     ++refused_operator_requests;
     // Short enough for the status bar, which cuts a longer line off.
-    project_message.assign(what);
-    project_message.append(" NOT APPLIED");
+    project_message =
+        StatusMessage::caution(std::string{what} + " NOT APPLIED");
     std::cerr << "refused an operator request (" << what
               << ") at control frame " << frame.value()
               << "; the Director continues\n";
@@ -280,7 +281,7 @@ void DirectorShowLoop::autosave_project(const DirectorTick &tick) {
     const ProjectAutosaveCounters counters = project_autosave->counters();
     if (counters.failed != reported_autosave_failures) {
         reported_autosave_failures = counters.failed;
-        project_message = "AUTOSAVE FAILED - SAVE THE PROJECT";
+        project_message = StatusMessage::error("AUTOSAVE FAILED - SAVE THE PROJECT");
     }
     // A project about to be replaced is not the one to protect.
     if (project_load_pending()) {
@@ -354,7 +355,7 @@ PhaseExit DirectorShowLoop::apply_project_load(OperatorFrame &op) {
         pending_preloaded_project.reset();
         if (ticket == 0U) {
             project_load_in_flight.reset();
-            project_message = "ERROR LOADING PROJECT: NOT ENOUGH MEMORY";
+            project_message = StatusMessage::error("ERROR LOADING PROJECT: NOT ENOUGH MEMORY");
             std::cerr << "could not queue the project load\n";
         } else {
             project_load_in_flight = ProjectLoadInFlight{ticket, origin};
@@ -382,8 +383,8 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
         const editor::ProjectFileRequest request{loaded_project.path};
         auto &loaded = loaded_project.project;
         if (!loaded) {
-            project_message =
-                project_file_failure("LOADING", loaded.error());
+            project_message = StatusMessage::error(
+                project_file_failure("LOADING", loaded.error()));
             std::cerr << "could not load project '" << request.path
                       << "' (code "
                       << static_cast<unsigned>(loaded.error().code)
@@ -428,7 +429,7 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                 }
             }
             if (!transport_valid) {
-                project_message = "ERROR LOADING PROJECT TRANSPORT";
+                project_message = StatusMessage::error("ERROR LOADING PROJECT TRANSPORT");
                 std::cerr << "project transport state is invalid\n";
             } else {
                 // Settle before staging so the preflight batch is
@@ -445,8 +446,8 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                         replacement_transport.anchor()));
                 if (!normalize_project_switcher(replacement,
                                                 frame)) {
-                    project_message =
-                        "ERROR LOADING PROJECT SWITCHER";
+                    project_message = StatusMessage::error(
+                        "ERROR LOADING PROJECT SWITCHER");
                     std::cerr
                         << "project switcher state is invalid\n";
                 } else {
@@ -458,21 +459,21 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                         switch (error.code) {
                         case ProjectLoadStageErrorCode::
                             ScheduleFailed:
-                            project_message =
+                            project_message = StatusMessage::error(
                                 "ERROR LOADING PROJECT: "
                                 "SCHEDULER "
-                                "REJECTED REPLACEMENT";
+                                "REJECTED REPLACEMENT");
                             break;
                         case ProjectLoadStageErrorCode::
                             PrepareFailed:
-                            project_message =
+                            project_message = StatusMessage::error(
                                 "ERROR LOADING PROJECT: "
                                 "FRAME "
-                                "COULD NOT BE PREPARED";
+                                "COULD NOT BE PREPARED");
                             break;
                         case ProjectLoadStageErrorCode::
                             WirePreflightFailed:
-                            project_message =
+                            project_message = StatusMessage::error(
                                 error.command_log_error
                                             .has_value() &&
                                         command_log_limit_error(
@@ -489,11 +490,11 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                                       "FRAME "
                                       "TRANSFER "
                                       "PREFLIGHT "
-                                      "REJECTED";
+                                      "REJECTED");
                             break;
                         case ProjectLoadStageErrorCode::
                             WalPreflightFailed:
-                            project_message =
+                            project_message = StatusMessage::error(
                                 error.command_log_error
                                             .has_value() &&
                                         command_log_limit_error(
@@ -507,20 +508,20 @@ void DirectorShowLoop::adopt_loaded_project(OperatorFrame &op,
                                     : "ERROR LOADING "
                                       "PROJECT: WAL "
                                       "PREFLIGHT "
-                                      "REJECTED";
+                                      "REJECTED");
                             break;
                         case ProjectLoadStageErrorCode::AbortFailed:
-                            project_message =
+                            project_message = StatusMessage::error(
                                 "ERROR LOADING PROJECT: "
                                 "FRAME "
-                                "PREFLIGHT FAILED";
+                                "PREFLIGHT FAILED");
                             break;
                         case ProjectLoadStageErrorCode::
                             AllocationFailed:
-                            project_message =
+                            project_message = StatusMessage::error(
                                 "ERROR LOADING PROJECT: "
                                 "NOT ENOUGH "
-                                "MEMORY";
+                                "MEMORY");
                             break;
                         }
                         std::cerr
@@ -844,8 +845,8 @@ PhaseExit DirectorShowLoop::apply_switcher_request(OperatorFrame &op) {
             if (anchor && !scene::publication::text(scheduler.projected_document().get(anchor->rehearsal_scene),scene::publication::revision).empty()) {
                 pending_publication=true;
             } else if (program_sync_held()) {
-                project_message =
-                    std::string{director_sync.readiness.headline()};
+                project_message = StatusMessage::caution(
+                    std::string{director_sync.readiness.headline()});
             } else if (anchor.has_value() &&
                        !show::derive_switcher_progress(*anchor,
                                                        frame)
@@ -1309,7 +1310,7 @@ PhaseExit DirectorShowLoop::apply_project_save(OperatorFrame &op) {
                     projected, show::make_transport_node(saved_transport)),
                 projected};
         } catch (const std::bad_alloc &) {
-            project_message = "ERROR SAVING PROJECT: NOT ENOUGH MEMORY";
+            project_message = StatusMessage::error("ERROR SAVING PROJECT: NOT ENOUGH MEMORY");
             std::cerr << "could not prepare the project for saving\n";
         }
     }

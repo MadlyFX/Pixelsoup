@@ -57,7 +57,7 @@ PhaseExit DirectorShowLoop::apply_scene_edits(OperatorFrame &op) {
     auto &scene_edits_locked = op.scene_edits_locked;
     if (scene_edits_locked) {
         if (!pending_edits.empty() || !pending_world_edits.empty() || !pending_properties.empty() || !pending_generics.empty() || !pending_locks.empty())
-            project_message="Scene edits wait for the running dissolve to finish.";
+            project_message= StatusMessage::caution("Scene edits wait for the running dissolve to finish.");
         pending_locks.clear();
         pending_edits.clear();
         pending_world_edits.clear();
@@ -160,7 +160,7 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
             const std::string_view label =
                 project_asset_import_error_label(
                     prepared.error().code);
-            project_message = "ASSET IMPORT FAILED - ";
+            project_message = StatusMessage::error("ASSET IMPORT FAILED - ");
             project_message.append(label);
             std::cerr << "asset import rejected: " << label << '\n';
             continue;
@@ -180,8 +180,8 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
                                      imported.gesture);
             discard_gesture_requests(pending_feed_surface_edits,
                                      imported.gesture);
-            project_message =
-                "ASSET IMPORT FAILED - NOT ENOUGH MEMORY";
+            project_message = StatusMessage::error(
+                "ASSET IMPORT FAILED - NOT ENOUGH MEMORY");
             std::cerr << "could not queue an asset import: "
                          "allocation failed\n";
             continue;
@@ -196,8 +196,8 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
             std::move(prepared).value(), imported.gesture};
         if (!schedule_asset_import(scheduler, verified, asset_id,
                                    frame)) {
-            project_message =
-                "ASSET IMPORT FAILED - SCHEDULER REJECTED ASSET";
+            project_message = StatusMessage::error(
+                "ASSET IMPORT FAILED - SCHEDULER REJECTED ASSET");
             std::cerr
                 << "could not author a completed asset import "
                    "for frame "
@@ -241,8 +241,8 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
             }
         }
         if (companion_failed) {
-            project_message =
-                "ASSET IMPORTED - SURFACE UPDATE FAILED";
+            project_message = StatusMessage::error(
+                "ASSET IMPORTED - SURFACE UPDATE FAILED");
             std::cerr << "could not author the projection surface "
                          "paired with an asset import for frame "
                       << frame.value() << '\n';
@@ -286,11 +286,15 @@ PhaseExit DirectorShowLoop::apply_asset_imports(OperatorFrame &op) {
     if (revised > 0U || refused > 0U) {
         project_message =
             refused == 0U
-                ? std::string{"ACCEPTED "} + std::to_string(revised) +
-                      (revised == 1U ? " CHANGED SOURCE" : " CHANGED SOURCES")
-                : std::string{"COULD NOT ACCEPT "} + std::to_string(refused) +
+                ? StatusMessage{std::string{"ACCEPTED "} +
+                                std::to_string(revised) +
+                                (revised == 1U ? " CHANGED SOURCE"
+                                               : " CHANGED SOURCES")}
+                : StatusMessage::error(
+                      std::string{"COULD NOT ACCEPT "} +
+                      std::to_string(refused) +
                       (refused == 1U ? " SOURCE" : " SOURCES") +
-                      " - CHECK THE FILE IS STILL THERE";
+                      " - CHECK THE FILE IS STILL THERE");
     }
     pending_asset_revisions.clear();
     return std::nullopt;
@@ -363,16 +367,16 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
         if (!planned) {
             switch (planned.error()) {
             case scene::KeyEditError::InvalidScale:
-                project_message = "KEY SCALE REJECTED - "
-                                  "DENOMINATOR MUST BE POSITIVE";
+                project_message = StatusMessage::caution("KEY SCALE REJECTED - "
+                                  "DENOMINATOR MUST BE POSITIVE");
                 break;
             case scene::KeyEditError::IntegerOverflow:
-                project_message = "KEY EDIT REJECTED - DESTINATION "
-                                  "FRAME OVERFLOW";
+                project_message = StatusMessage::caution("KEY EDIT REJECTED - DESTINATION "
+                                  "FRAME OVERFLOW");
                 break;
             case scene::KeyEditError::InvalidTangent:
-                project_message = "KEY TANGENT REJECTED - SLOPES MUST BE "
-                                  "FINITE AND WEIGHTS POSITIVE";
+                project_message = StatusMessage::caution("KEY TANGENT REJECTED - SLOPES MUST BE "
+                                  "FINITE AND WEIGHTS POSITIVE");
                 break;
             case scene::KeyEditError::AllocationFailed:
                 std::cerr << "could not allocate an atomic key "
@@ -407,8 +411,8 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
             }
             if (!editor->apply_key_edit_selection(
                     request.scene, selection_after)) {
-                project_message = "KEY EDIT APPLIED - LOCAL "
-                                  "SELECTION COULD NOT BE UPDATED";
+                project_message = StatusMessage::caution("KEY EDIT APPLIED - LOCAL "
+                                  "SELECTION COULD NOT BE UPDATED");
             } else {
                 project_message = key_batch_message(
                     request.edit.action, plan.report);
@@ -446,8 +450,8 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
                     "DUPLICATE", report.applied, "APPLIED",
                     report.locked_targets, report.incompatible);
             } else {
-                project_message =
-                    "KEY DUPLICATE REJECTED - FRAME OUT OF RANGE";
+                project_message = StatusMessage::caution(
+                    "KEY DUPLICATE REJECTED - FRAME OUT OF RANGE");
             }
         } catch (const std::bad_alloc &) {
             std::cerr << "could not plan a key duplicate\n";
@@ -485,10 +489,10 @@ PhaseExit DirectorShowLoop::apply_key_requests(OperatorFrame &op) {
                     "PASTE", report.applied, "APPLIED",
                     report.locked_targets, report.incompatible);
             } else if (planned.error() == KeyPasteError::Empty) {
-                project_message = "KEY PASTE - CLIPBOARD EMPTY";
+                project_message = StatusMessage::caution("KEY PASTE - CLIPBOARD EMPTY");
             } else {
-                project_message =
-                    "KEY PASTE REJECTED - FRAME OUT OF RANGE";
+                project_message = StatusMessage::caution(
+                    "KEY PASTE REJECTED - FRAME OUT OF RANGE");
             }
         } catch (const std::bad_alloc &) {
             std::cerr << "could not plan a key paste\n";
@@ -525,7 +529,7 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
                     << "could not allocate a layer reorder plan\n";
                 return 1;
             }
-            project_message = "LAYER REORDER REJECTED";
+            project_message = StatusMessage::caution("LAYER REORDER REJECTED");
             continue;
         }
         const doc::Delta delta = doc::diff(
@@ -579,7 +583,7 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
         auto planned = plan_plateset_placement(scheduler.projected_document(),
                                                place, next_new_node);
         if (!planned) {
-            project_message = plateset_authoring_error_text(planned.error());
+            project_message = StatusMessage::caution(plateset_authoring_error_text(planned.error()));
             continue;
         }
         next_new_node = std::max(next_new_node, planned.value().next_node);
@@ -607,7 +611,7 @@ PhaseExit DirectorShowLoop::apply_clip_requests(OperatorFrame &op) {
             plan_plateset_swap(scheduler.projected_document(), request.clip,
                                request.plateset, show_rate, next_new_node);
         if (!planned) {
-            project_message = plateset_authoring_error_text(planned.error());
+            project_message = StatusMessage::caution(plateset_authoring_error_text(planned.error()));
             continue;
         }
         next_new_node = std::max(next_new_node, planned.value().next_node);
@@ -805,26 +809,26 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
             // anything, so history and redo remain untouched.
             switch (planned.error()) {
             case LaneAuthorError::NonEmptyLane:
-                project_message = "TRACK DELETE REJECTED - TRACK IS NOT EMPTY";
+                project_message = StatusMessage::caution("TRACK DELETE REJECTED - TRACK IS NOT EMPTY");
                 break;
             case LaneAuthorError::Locked:
-                project_message =
-                    "TRACK SPLIT REJECTED - UNLOCK THE TRACK AND ITS CLIPS";
+                project_message = StatusMessage::caution(
+                    "TRACK SPLIT REJECTED - UNLOCK THE TRACK AND ITS CLIPS");
                 break;
             case LaneAuthorError::NothingToSplit:
-                project_message = "TRACK SPLIT REJECTED - CUT WHERE THE "
-                                  "TRACK HAS CLIPS ON BOTH SIDES";
+                project_message = StatusMessage::caution("TRACK SPLIT REJECTED - CUT WHERE THE "
+                                  "TRACK HAS CLIPS ON BOTH SIDES");
                 break;
             case LaneAuthorError::LaneLimit:
-                project_message =
-                    "TRACK EDIT REJECTED - THE SCENE HOLDS THE MOST TRACKS";
+                project_message = StatusMessage::caution(
+                    "TRACK EDIT REJECTED - THE SCENE HOLDS THE MOST TRACKS");
                 break;
             case LaneAuthorError::VehicleTrack:
-                project_message = "TRACK SPLIT REJECTED - CUT A VEHICLE "
-                                  "TRACK'S TAKE WITH THE RAZOR";
+                project_message = StatusMessage::caution("TRACK SPLIT REJECTED - CUT A VEHICLE "
+                                  "TRACK'S TAKE WITH THE RAZOR");
                 break;
             default:
-                project_message = "TRACK EDIT REJECTED";
+                project_message = StatusMessage::caution("TRACK EDIT REJECTED");
                 break;
             }
             continue;
@@ -866,11 +870,11 @@ PhaseExit DirectorShowLoop::apply_element_and_lane_requests(OperatorFrame &op) {
         if (!planned) {
             // A cue deleted on one surface while another still
             // showed it is a benign race; nothing was authored.
-            project_message =
+            project_message = StatusMessage::caution(
                 planned.error() == MarkerAuthorError::MarkerLimit
                     ? "CUE REJECTED - THE SCENE HOLDS THE MOST "
                       "MARKERS IT CAN"
-                    : "MARKER EDIT REJECTED";
+                    : "MARKER EDIT REJECTED");
             continue;
         }
         const doc::Delta delta =
@@ -937,8 +941,8 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
                           scheduler.projected_document(),
                           request.scene, request.group);
         if (!planned) {
-            project_message = group_edit_error_message(
-                request.action, planned.error());
+            project_message = StatusMessage::caution(group_edit_error_message(
+                request.action, planned.error()));
         } else {
             const doc::Delta delta =
                 doc::diff(scheduler.projected_document(),
@@ -1016,8 +1020,8 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
                     request.set});
         }();
         if (!planned) {
-            project_message = selection_set_error_message(
-                request.action, planned.error());
+            project_message = StatusMessage::caution(selection_set_error_message(
+                request.action, planned.error()));
         } else {
             const doc::Delta delta =
                 doc::diff(scheduler.projected_document(),
@@ -1081,8 +1085,8 @@ PhaseExit DirectorShowLoop::apply_group_selection_and_mask_requests(OperatorFram
                     << "could not allocate a mask authoring plan\n";
                 return 1;
             }
-            project_message =
-                mask_edit_error_message(planned.error().code);
+            project_message = StatusMessage::caution(
+                mask_edit_error_message(planned.error().code));
         } else {
             const doc::Delta delta =
                 doc::diff(scheduler.projected_document(),
@@ -1130,24 +1134,24 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
             switch (planned.error()) {
             case TimelineEditIntegrationError::
                 ClipboardIncompatible:
-                project_message =
+                project_message = StatusMessage::caution(
                     "TIMELINE EDIT REJECTED - CLIPBOARD "
                     "MUST "
-                    "CONTAIN ONE SOURCE TRACK";
+                    "CONTAIN ONE SOURCE TRACK");
                 break;
             case TimelineEditIntegrationError::
                 TargetLaneUnavailable:
-                project_message = "TIMELINE EDIT REJECTED - TARGET "
-                                  "TRACK IS LOCKED OR STALE";
+                project_message = StatusMessage::caution("TIMELINE EDIT REJECTED - TARGET "
+                                  "TRACK IS LOCKED OR STALE");
                 break;
             case TimelineEditIntegrationError::TimelineRejected:
             case TimelineEditIntegrationError::AuthoringRejected:
-                project_message = "TIMELINE EDIT REJECTED - CLIPS "
-                                  "OR HANDLES CHANGED";
+                project_message = StatusMessage::caution("TIMELINE EDIT REJECTED - CLIPS "
+                                  "OR HANDLES CHANGED");
                 break;
             case TimelineEditIntegrationError::PasteRejected:
-                project_message = "TIMELINE EDIT REJECTED - "
-                                  "CLIPBOARD PASTE FAILED";
+                project_message = StatusMessage::caution("TIMELINE EDIT REJECTED - "
+                                  "CLIPBOARD PASTE FAILED");
                 break;
             case TimelineEditIntegrationError::AllocationFailed:
                 std::cerr << "could not allocate an advanced "
@@ -1183,8 +1187,8 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
         const auto *const media =
             found != nullptr ? std::get_if<assets::MediaAsset>(found) : nullptr;
         if (media == nullptr) {
-            project_message =
-                "ASSET VIEWER EDIT REJECTED - ASSET IS NOT IN THE LIBRARY";
+            project_message = StatusMessage::caution(
+                "ASSET VIEWER EDIT REJECTED - ASSET IS NOT IN THE LIBRARY");
             continue;
         }
         editor::AddIntent add{};
@@ -1214,20 +1218,20 @@ PhaseExit DirectorShowLoop::apply_timeline_edits(OperatorFrame &op) {
         if (!planned) {
             switch (planned.error()) {
             case SourceRangeEditError::NotProbed:
-                project_message =
-                    "ASSET VIEWER EDIT REJECTED - SOURCE NOT PROBED";
+                project_message = StatusMessage::caution(
+                    "ASSET VIEWER EDIT REJECTED - SOURCE NOT PROBED");
                 break;
             case SourceRangeEditError::RangeOutsideSource:
-                project_message =
-                    "ASSET VIEWER EDIT REJECTED - RANGE OUTSIDE THE SOURCE";
+                project_message = StatusMessage::caution(
+                    "ASSET VIEWER EDIT REJECTED - RANGE OUTSIDE THE SOURCE");
                 break;
             case SourceRangeEditError::TargetLaneUnavailable:
-                project_message = "ASSET VIEWER EDIT REJECTED - TARGET "
-                                  "TRACK IS LOCKED OR STALE";
+                project_message = StatusMessage::caution("ASSET VIEWER EDIT REJECTED - TARGET "
+                                  "TRACK IS LOCKED OR STALE");
                 break;
             case SourceRangeEditError::TimelineRejected:
-                project_message = "ASSET VIEWER EDIT REJECTED - CLIPS "
-                                  "OR HANDLES CHANGED";
+                project_message = StatusMessage::caution("ASSET VIEWER EDIT REJECTED - CLIPS "
+                                  "OR HANDLES CHANGED");
                 break;
             case SourceRangeEditError::AllocationFailed:
                 std::cerr << "could not allocate an Asset Viewer edit plan\n";
@@ -1363,12 +1367,17 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
     }
     pending_properties.clear();
     for (const auto &edit : pending_generics) {
+        // Why a linked scene refused the edit, when it did.
+        std::string refusal;
         if (!schedule_generic_edit(scheduler, edit, frame,
-                                   coalescing_for(edit.gesture), &project_message)) {
+                                   coalescing_for(edit.gesture), &refusal)) {
             std::cerr
                 << "could not author an inspector edit for frame "
                 << frame.value() << '\n';
             return 1;
+        }
+        if (!refusal.empty()) {
+            project_message = StatusMessage::caution(std::move(refusal));
         }
     }
     pending_generics.clear();
@@ -1402,8 +1411,8 @@ PhaseExit DirectorShowLoop::apply_property_and_effect_requests(OperatorFrame &op
                     std::cerr << "could not allocate a drawn shape\n";
                     return 1;
                 }
-                project_message =
-                    mask_edit_error_message(planned.error().code);
+                project_message = StatusMessage::caution(
+                    mask_edit_error_message(planned.error().code));
                 continue;
             }
             if (!scheduler.schedule_document_replace(
