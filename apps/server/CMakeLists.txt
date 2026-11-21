@@ -11,6 +11,18 @@ mediaserver_set_project_options(mediaserver_camera_prediction)
 mediaserver_set_deterministic_float_options(mediaserver_camera_prediction)
 set_target_properties(mediaserver_camera_prediction PROPERTIES FOLDER "apps")
 
+# The minidump a faulting process leaves beside its log. On its own, with no
+# engine behind it, so its test can crash a child without the rest of the
+# server linked in.
+add_library(mediaserver_crash_report STATIC crash_report.cpp)
+target_include_directories(mediaserver_crash_report
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+if(WIN32)
+    target_link_libraries(mediaserver_crash_report PRIVATE dbghelp)
+endif()
+mediaserver_set_project_options(mediaserver_crash_report)
+set_target_properties(mediaserver_crash_report PROPERTIES FOLDER "apps")
+
 # Everything except main.cpp, compiled once and shared by media-server and
 # every server test. Its feature definitions are public so a test sees the
 # same declarations the library was built with.
@@ -91,6 +103,7 @@ target_link_directories(mediaserver_server PUBLIC ${FFMPEG_LIBRARY_DIRS})
 target_link_libraries(mediaserver_server
     PUBLIC
         mediaserver_camera_prediction
+        mediaserver_crash_report
         MediaServer::Cmd
         MediaServer::Doc
         MediaServer::Net
@@ -170,6 +183,18 @@ if(BUILD_TESTING)
     mediaserver_server_test(clip_clipboard)
     mediaserver_server_test(cluster_lifecycle_controller)
     mediaserver_server_test(cluster_observability)
+    # Starts itself again and faults on purpose: each kind of fault leaves
+    # one readable dump and ends without a window waiting for a click.
+    add_executable(mediaserver_crash_report_tests tests/crash_report_tests.cpp)
+    target_link_libraries(mediaserver_crash_report_tests
+        PRIVATE mediaserver_crash_report)
+    mediaserver_set_project_options(mediaserver_crash_report_tests)
+    set_target_properties(mediaserver_crash_report_tests
+        PROPERTIES FOLDER "tests")
+    add_test(NAME mediaserver.server_crash_report
+        COMMAND mediaserver_crash_report_tests)
+    set_tests_properties(mediaserver.server_crash_report
+        PROPERTIES TIMEOUT 180)
     mediaserver_server_test(compositor_authoring)
     # The Live Data panel's plate rectangle on flat, curved and UV-mesh walls,
     # derived the way the nodes derive it.
