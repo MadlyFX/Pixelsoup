@@ -2394,9 +2394,9 @@ open_director_project(cmd::DirectorScheduler &scheduler,
     std::optional<std::filesystem::path> recent_project_settings_file;
     std::vector<std::string> recent_project_paths;
     std::string project_path;
-    std::string project_message = recovered_session
-                                      ? std::string{"RECOVERED UNSAVED CHANGES"}
-                                      : std::string{};
+    StatusMessage project_message = recovered_session
+                                        ? std::string{"RECOVERED UNSAVED CHANGES"}
+                                        : std::string{};
     doc::Root saved_project_snapshot = scheduler.projected_document();
     bool project_explicitly_dirty{recovered_session};
 

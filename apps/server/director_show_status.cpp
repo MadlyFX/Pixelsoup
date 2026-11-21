@@ -155,12 +155,12 @@ void DirectorShowLoop::report_backlog(ControlBacklogEvent event) {
         }
     }
     std::cerr << '\n' << std::flush;
-    sealer_notes.project_message =
+    sealer_notes.project_message = StatusMessage::caution(
         waiting_on_nodes
             ? "EDITS PAUSED - a render node stopped acknowledging frames; "
               "see Output Monitor"
             : "EDITS PAUSED - the Director could not finish a frame; see "
-              "its console";
+              "its console");
 }
 
 // Every output waits for the slowest node, up to the barrier's lag limit.
@@ -180,9 +180,9 @@ void DirectorShowLoop::report_lockstep_demotions() {
               << " frames behind. The other outputs continue; it rejoins "
                  "once it catches up. lockstep-demotions="
               << diagnostics.lockstep_demotions << '\n';
-    sealer_notes.project_message =
+    sealer_notes.project_message = StatusMessage::caution(
         "NODE " + std::to_string(diagnostics.last_demoted_node) +
-        " FELL BEHIND - outputs no longer wait for it until it catches up";
+        " FELL BEHIND - outputs no longer wait for it until it catches up");
 }
 
 void DirectorShowLoop::report_stopping() {

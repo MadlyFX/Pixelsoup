@@ -1073,7 +1073,7 @@ void next_to_source_storage_routes_from_each_media_path() {
     const auto generated = service.generate(media);
     PROXY_CHECK(generated.has_value());
     const fs::path expected_root =
-        media_directory / ".mediaserver-proxies";
+        media_directory / ".pixelsoup-proxies";
     PROXY_CHECK(generated.value().cache_entry.path.string().starts_with(
         expected_root.string()));
     PROXY_CHECK(fs::is_regular_file(generated.value().cache_entry.path));

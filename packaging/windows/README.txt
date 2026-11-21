@@ -1,5 +1,5 @@
-MEDIA SERVER 0.1.0 - WINDOWS X64 TEST BUILD
-===========================================
+PIXELSOUP 0.1.0 - WINDOWS X64 TEST BUILD
+========================================
 
 This is an early test build. Extract the complete folder before launching; the
 DLL files beside pixelsoup.exe are required.
@@ -116,11 +116,18 @@ REQUIREMENTS / LIMITATIONS
 
 CRASH AND HANG REPORTS
 
+When pixelsoup.exe crashes it writes a dump file beside its logs in
+%LOCALAPPDATA%\Pixelsoup\logs, named after the log with "-crash-", the date
+and time (for example node-0-crash-20261121-150857-1234.dmp). A render
+machine shows no error window; the editor's own machine may.
+
+If it hangs instead, make the dump yourself: Task Manager > Details >
+right-click pixelsoup.exe > Create memory dump file.
+
 pixelsoup.pdb and media-bake.pdb are the debug symbols for exactly these
-executables. Keep them with the folder: a dump file (Task Manager > Details >
-right-click pixelsoup.exe > Create memory dump file) can only be read
-against the symbols of the build that wrote it. Send the dump together with
-the logs from %LOCALAPPDATA%\Pixelsoup\logs.
+executables. Keep them with the folder: a dump can only be read against the
+symbols of the build that wrote it. Send the dump together with the logs
+from %LOCALAPPDATA%\Pixelsoup\logs.
 
 LICENCES
 

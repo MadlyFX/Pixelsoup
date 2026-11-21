@@ -40,7 +40,7 @@ derivative_cache_root(const PlaybackOptions &options, std::error_code &error) {
         return options.preferences_file.parent_path() / "derivatives";
     }
     return std::filesystem::temp_directory_path(error) /
-           "mediaserver-derivatives";
+           "pixelsoup-derivatives";
 }
 
 [[nodiscard]] std::filesystem::path
@@ -153,7 +153,7 @@ clear_proxy_cache(const PlaybackOptions &options,
                 const std::filesystem::path root =
                     (assets::asset_path_from_source(media->source)
                          .parent_path() /
-                     ".mediaserver-proxies")
+                     ".pixelsoup-proxies")
                         .lexically_normal();
                 if (root.empty() || !root.is_absolute() ||
                     root == root.root_path() ||

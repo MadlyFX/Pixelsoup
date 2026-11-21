@@ -252,6 +252,25 @@ queue is full the bytes are dropped and counted, and the writer records
 its own bounded queue, so a console that stops reading no longer stalls the
 process either.
 
+**Crash dumps.** A pixelsoup process that faults - an access violation, a
+stack overflow, an uncaught C++ exception, `abort()`, a C runtime invalid
+parameter - writes a minidump into the same folder before it ends, named
+`NAME-crash-<yyyymmdd>-<hhmmss>-<pid>.dmp` after its log (`node-0-crash-...`,
+`director-crash-...`), and prints `pixelsoup crash: wrote <path>` as its last
+log line. The dump holds every thread's stack and opens in Visual Studio or
+WinDbg against the `pixelsoup.pdb` shipped beside the executable. The five
+newest dumps of each name are kept; older ones are removed when that process
+next starts.
+
+Every process except the Director then ends at once, with no Windows error
+window and no debug-build assertion window: a render machine's desktop is the
+wall, and nobody is there to click. The lifecycle agent sees the render
+process exit and Output Monitor can start it again. The Director writes its
+dump and then leaves Windows to do what it normally does. A fault before the
+log folder is known (a bad command line), a hang, and a fail-fast that
+Windows raises itself (a stack-cookie failure, heap corruption it detects)
+leave no dump; for a hang, take one from Task Manager.
+
 **Reading a node's log from the editor.** Expand a render server's row in
 Output Monitor and press **Show log**. The editor asks that machine's
 lifecycle agent - over the same authenticated control port as Start and Stop -

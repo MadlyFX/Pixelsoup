@@ -120,6 +120,19 @@ void draw_brand_mark(gui::UiContext &ui, float x, float y) {
   return theme;
 }
 
+[[nodiscard]] gui::UiColor status_message_color(
+    const gui::Theme &theme, StatusSeverity severity) noexcept {
+  switch (severity) {
+  case StatusSeverity::Error:
+    return theme.warning;
+  case StatusSeverity::Caution:
+    return theme.caution;
+  case StatusSeverity::Info:
+    break;
+  }
+  return theme.good;
+}
+
 [[nodiscard]] std::string recent_project_label(std::string_view path) {
   const auto separator = path.find_last_of("/\\");
   if (separator == std::string_view::npos || separator + 1U == path.size()) {
@@ -1006,9 +1019,8 @@ void draw_application_menu_overlay(gui::UiContext &ui,
   if (!ingest_message.empty()) {
     ui.label(message_box(580.0F), ingest_message, ui.theme().accent);
   } else if (!project.message.empty()) {
-    const bool error = project.message.starts_with("ERROR");
     ui.label(message_box(310.0F), project.message,
-             error ? ui.theme().warning : ui.theme().good);
+             status_message_color(ui.theme(), project.message_severity));
   } else if (pending_media_probes > 0U) {
     std::array<char, 48U> probing_text{};
     const int probing_length = std::snprintf(

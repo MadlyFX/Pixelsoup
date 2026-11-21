@@ -255,7 +255,7 @@ HttpResult http_request(const HttpRequest &request) {
   }
   head += "Host: " + host + ':' + std::to_string(request.endpoint.port) + "\r\n";
   head += "Accept: application/json\r\nConnection: close\r\n";
-  head += "User-Agent: mediaserver\r\n";
+  head += "User-Agent: Pixelsoup\r\n";
   if (!request.body.empty() || request.method == "PUT" ||
       request.method == "POST") {
     head += "Content-Type: application/json\r\n";

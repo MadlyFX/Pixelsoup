@@ -8,6 +8,7 @@
 #include <Windows.h>
 #endif
 
+#include "crash_report.hpp"
 #include "lifecycle_agent.hpp"
 #include "playback.hpp"
 #include "process_log.hpp"
@@ -1177,7 +1178,15 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
             log_name =
                 mediaserver::app::node_process_log_name(playback.node_index);
         }
+        // After the log is open, so the line a crash writes about its dump
+        // lands in it. Only the Director has someone at its desktop to read
+        // an error window; every other process is on a render machine.
+        mediaserver::app::CrashReportConfig crash{};
+        crash.directory = log_directory;
+        crash.name = log_name;
+        crash.quiet = !has_role(roles, Role::Director);
         disk_log.start(log_directory, std::move(log_name), argc, argv);
+        mediaserver::app::install_crash_reporting(crash);
     }
 
     // Nothing on the command line is a double-click or a shortcut: a person

@@ -182,7 +182,7 @@ struct ProxyGenerationConfig final {
 
 // Routes each asset to a dedicated cache beside its source. runtime_root is
 // still machine-local and is used only for transient playback materialization;
-// encoded proxy artifacts live in `<source folder>/.mediaserver-proxies`.
+// encoded proxy artifacts live in `<source folder>/.pixelsoup-proxies`.
 struct NextToSourceProxyCacheConfig final {
     std::filesystem::path runtime_root;
     core::u64 maximum_bytes{};

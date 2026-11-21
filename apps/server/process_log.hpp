@@ -61,8 +61,8 @@ inline constexpr std::string_view process_log_dropped_marker{"[log] dropped "};
 process_log_file(const std::filesystem::path& directory,
                  std::string_view name, std::size_t generation = 0U);
 
-// %LOCALAPPDATA%\Pixelsoup\logs on Windows; $XDG_STATE_HOME/mediaserver/logs
-// or ~/.local/state/mediaserver/logs elsewhere. Empty when neither exists.
+// %LOCALAPPDATA%\Pixelsoup\logs on Windows; $XDG_STATE_HOME/Pixelsoup/logs
+// or ~/.local/state/Pixelsoup/logs elsewhere. Empty when neither exists.
 [[nodiscard]] std::filesystem::path default_log_directory();
 
 namespace detail {

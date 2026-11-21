@@ -354,7 +354,7 @@ std::filesystem::path default_log_directory() {
             }
             root = *home / ".local" / "state";
         }
-        return (*root / "mediaserver" / "logs").lexically_normal();
+        return (*root / "Pixelsoup" / "logs").lexically_normal();
 #endif
     } catch (...) {
         return {};

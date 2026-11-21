@@ -48,6 +48,11 @@ struct HeaderActions final {
 // thing in it. The picture itself is never touched.
 [[nodiscard]] gui::Theme night_theme(gui::Theme theme) noexcept;
 
+// The colour a status bar line is written in: red for a failure, amber for a
+// refusal or something to look at, and the healthy green for the rest.
+[[nodiscard]] gui::UiColor status_message_color(
+    const gui::Theme &theme, StatusSeverity severity) noexcept;
+
 enum class ApplicationMenu : core::u8 {
   None,
   File,

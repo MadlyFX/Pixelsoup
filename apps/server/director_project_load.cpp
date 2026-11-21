@@ -128,7 +128,7 @@ project_file_error_label(persist::ProjectFileErrorCode code) noexcept {
     case persist::ProjectFileErrorCode::ReplaceFailed:
         return "EXISTING FILE COULD NOT BE REPLACED";
     case persist::ProjectFileErrorCode::InvalidFormat:
-        return "NOT A MEDIA SERVER PROJECT";
+        return "NOT A PIXELSOUP PROJECT";
     case persist::ProjectFileErrorCode::UnsupportedVersion:
         return "PROJECT VERSION IS NOT SUPPORTED";
     case persist::ProjectFileErrorCode::CorruptFile:

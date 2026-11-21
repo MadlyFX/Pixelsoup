@@ -53,7 +53,7 @@
 param(
     [string]$Exe = "",
     [int]$Port = 45060,
-    [string]$LifecycleSecretFile = (Join-Path ([IO.Path]::GetTempPath()) 'mediaserver-demo-lifecycle.secret'),
+    [string]$LifecycleSecretFile = (Join-Path ([IO.Path]::GetTempPath()) 'pixelsoup-demo-lifecycle.secret'),
     [int]$LifecyclePortBase = 47840,
     [ValidateSet('off', 'locked', 'reference-lost', 'reference-idle', 'no-device')]
     [string]$SyncSimulate = 'off'

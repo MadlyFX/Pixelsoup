@@ -93,7 +93,7 @@ PhaseExit DirectorShowLoop::queue_editor_edits(
                 if (all_linked) {
                     auto snapshot = scene::snapshot_link(scheduler.projected_document(),attachment);
                     if (snapshot) { clipboards.linked_clipboard = snapshot.value(); project.project_message = "COPIED - independent collection snapshot; Paste into Preview"; }
-                    else project.project_message = "COPY - " + snapshot.error().message;
+                    else project.project_message = StatusMessage::caution("COPY - " + snapshot.error().message);
                 }
                 static_cast<void>(clipboards.clip_clipboard.copy(
                     scheduler.projected_document(), request.selection));
@@ -326,14 +326,14 @@ PhaseExit DirectorShowLoop::queue_editor_edits(
                 scheduler.projected_document(), request.scene,
                 request.set);
             if (!recalled) {
-                project.project_message = selection_set_error_message(
-                    request.action, recalled.error());
+                project.project_message = StatusMessage::caution(selection_set_error_message(
+                    request.action, recalled.error()));
             } else if (!editor_ui.editor->apply_selection_set_recall(
                            request.scene, recalled.value().targets,
                            recalled.value().primary)) {
-                project.project_message =
+                project.project_message = StatusMessage::caution(
                     "SELECTION SET RECALL REJECTED - SCENE CHANGED "
-                    "OR LOCAL MEMORY IS FULL";
+                    "OR LOCAL MEMORY IS FULL");
             } else {
                 project.project_message =
                     "SELECTION SET RECALLED - " +
@@ -663,7 +663,7 @@ PhaseExit DirectorShowLoop::queue_editor_requests(
         linked_scenes.linked_ingest.cancel(); project.project_message = "LINK IMPORT CANCELLED";
     }
     if (editor_frame.import_linked_scene) {
-        if (!timing.rehearsal_mode) project.project_message = "LINK IMPORT - switch to PREVIEW before importing";
+        if (!timing.rehearsal_mode) project.project_message = StatusMessage::caution("LINK IMPORT - switch to PREVIEW before importing");
         else {
             linked_scenes.linked_ingest_base = scheduler.projected_document();
             linked_scenes.linked_ingest_target = stage_scene_frame.id;

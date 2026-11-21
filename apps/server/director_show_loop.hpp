@@ -47,6 +47,7 @@
 #include "project_loader.hpp"
 #include "proxy_playback.hpp"
 #include "renderer_lockstep.hpp"
+#include "status_message.hpp"
 #include "tracker_listener.hpp"
 
 #include <mediaserver/assets/asset_model.hpp>
@@ -140,7 +141,7 @@ struct ControlTick final {
 // What the sealing thread has to say to the operator or hand to the show
 // thread. Written and taken inside the gate.
 struct SealerNotes final {
-    std::optional<std::string> project_message;
+    std::optional<StatusMessage> project_message;
     std::optional<std::string> publication_message;
     // The sealing thread stopped, with the process exit code it stopped on,
     // or with the exception that stopped it.
@@ -658,7 +659,7 @@ struct DirectorProject final {
     std::optional<std::filesystem::path> recent_project_settings_file{};
     std::vector<std::string> recent_project_paths{};
     std::string project_path{};
-    std::string project_message{};
+    StatusMessage project_message{};
     doc::Root saved_project_snapshot{};
     // Without a verified saved-file baseline, a recovered WAL is an unsaved
     // untitled session.

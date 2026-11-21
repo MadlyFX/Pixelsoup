@@ -164,15 +164,15 @@ PhaseExit DirectorShowLoop::apply_blender_links(OperatorFrame &op) {
     if (requests.pending_linked_paste) {
         const auto request = *requests.pending_linked_paste; requests.pending_linked_paste.reset();
         if (!timing.rehearsal_mode || scene_edits_locked || request.scene != authoring_scene())
-            project.project_message = "PASTE - select an unlocked Preview scene";
+            project.project_message = StatusMessage::caution("PASTE - select an unlocked Preview scene");
         else if (clipboards.linked_clipboard) {
             auto planned = scene::paste_link_snapshot(scheduler.projected_document(),*clipboards.linked_clipboard,request.scene);
-            if (!planned) project.project_message = "PASTE - " + planned.error().message;
+            if (!planned) project.project_message = StatusMessage::caution("PASTE - " + planned.error().message);
             else if (scheduler.schedule_document_replace(planned.value(),cmd::UndoContextId{2U},
                     cmd::TransactionId{request.transaction},frame)) {
                 for (const auto& c : doc::diff({},planned.value()).changes) next_new_node = std::max(next_new_node,c.id.value()+1);
                 project.project_message = "PASTED - independent accepted collection; Undo restores Preview";
-            } else project.project_message = "PASTE - Director transaction failed";
+            } else project.project_message = StatusMessage::error("PASTE - Director transaction failed");
         }
     }
     const auto blender_scene_name = [&](doc::NodeId scene) {
@@ -208,8 +208,8 @@ PhaseExit DirectorShowLoop::apply_blender_links(OperatorFrame &op) {
         }
         linked_scenes.blender_links.resolve(taken->scene, candidate->ticket, rejection, link_context_for(taken->scene));
         project.project_message = rejection.empty()
-            ? "BLENDER - " + blender_scene_name(taken->scene) + " updated: " + candidate->manifest.revision
-            : "BLENDER - " + blender_scene_name(taken->scene) + " update refused: " + rejection;
+            ? StatusMessage{"BLENDER - " + blender_scene_name(taken->scene) + " updated: " + candidate->manifest.revision}
+            : StatusMessage::caution("BLENDER - " + blender_scene_name(taken->scene) + " update refused: " + rejection);
     }
     for (const auto& [scene, state] : linked_scenes.blender_links.take_status_changes())
         if (state && !state->message.empty())
@@ -293,7 +293,7 @@ PhaseExit DirectorShowLoop::apply_blender_links(OperatorFrame &op) {
             editable = doc::NodeId{pub::integer(document.get(requested), pub::source_scene)};
             if (!editable.value() || !document.get(editable)
                 || !pub::text(document.get(editable), pub::revision).empty()) {
-                project.project_message = "BLENDER - this published revision has no editable scene left; open another scene";
+                project.project_message = StatusMessage::caution("BLENDER - this published revision has no editable scene left; open another scene");
                 editable = doc::NodeId{};
             }
         }
@@ -353,15 +353,15 @@ PhaseExit DirectorShowLoop::apply_blender_links(OperatorFrame &op) {
         }
         // A source shared with the scene on air updates it too:
         // linked content is live wherever it is used.
-        if (stale) project.project_message = "LINK IMPORT DISCARDED - project or linked source changed; retry import";
-        else if (!completed->diagnostic.empty()) project.project_message = "LINK IMPORT REJECTED - " + completed->diagnostic;
+        if (stale) project.project_message = StatusMessage::caution("LINK IMPORT DISCARDED - project or linked source changed; retry import");
+        else if (!completed->diagnostic.empty()) project.project_message = StatusMessage::caution("LINK IMPORT REJECTED - " + completed->diagnostic);
         else {
             auto planned = render::plan_linked_manifest(current, completed->manifest, linked_scenes.linked_ingest_target);
-            if (!planned) project.project_message = "LINK IMPORT REJECTED - " + planned.error().message;
+            if (!planned) project.project_message = StatusMessage::caution("LINK IMPORT REJECTED - " + planned.error().message);
             else {
                 auto scheduled = scheduler.schedule_document_replace(planned.value(), cmd::UndoContextId{2U},
                     cmd::TransactionId{linked_scenes.linked_ingest_gesture}, frame);
-                if (!scheduled) project.project_message = "LINK IMPORT REJECTED - Director transaction failed";
+                if (!scheduled) project.project_message = StatusMessage::error("LINK IMPORT REJECTED - Director transaction failed");
                 else {
                     for (const auto& change : doc::diff({}, planned.value()).changes)
                         next_new_node = std::max(next_new_node, change.id.value()+1);

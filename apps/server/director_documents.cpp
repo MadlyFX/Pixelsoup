@@ -181,7 +181,7 @@ namespace mediaserver::app {
 // wall to drag while the show plays. TGA because it needs no encoder library.
 [[nodiscard]] std::string write_demo_clip() {
     namespace fs = std::filesystem;
-    const auto directory = fs::temp_directory_path() / "mediaserver-editclip";
+    const auto directory = fs::temp_directory_path() / "pixelsoup-editclip";
     std::error_code ec;
     fs::create_directories(directory, ec);
 

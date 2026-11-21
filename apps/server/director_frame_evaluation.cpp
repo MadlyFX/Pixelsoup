@@ -200,8 +200,8 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
             project.project_message =
                 asset_state.asset_check.recheck(ProjectAssetScanDepth::Fingerprints,
                                     asset_registry)
-                    ? "CHECKING ASSETS..."
-                    : "ASSET CHECK COULD NOT START";
+                    ? StatusMessage{"CHECKING ASSETS..."}
+                    : StatusMessage::error("ASSET CHECK COULD NOT START");
         }
         // The scanner's answer, on whichever wake finds it. One for a
         // question since replaced is dropped.
@@ -212,9 +212,11 @@ PhaseExit DirectorShowLoop::evaluate_scene(DirectorTick &tick) {
                 // revision it recorded; the Library offers to accept it.
                 asset_state.changed_library_sources =
                     std::move(answer->changed_library_sources);
-                project.project_message = asset_state.director_asset_availability.ready()
-                                      ? "ASSETS VERIFIED"
-                                      : "ASSETS INCOMPLETE - SEE LIBRARY";
+                project.project_message =
+                    asset_state.director_asset_availability.ready()
+                        ? StatusMessage{"ASSETS VERIFIED"}
+                        : StatusMessage::caution(
+                              "ASSETS INCOMPLETE - SEE LIBRARY");
             }
         }
         const scene::SceneTime time{input.show_frame.value(),

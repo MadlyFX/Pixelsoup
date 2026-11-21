@@ -613,12 +613,24 @@ struct BlenderSceneState final {
   std::string_view status;
 };
 
+// What kind of line the status bar is showing. The Director says which; the
+// editor never works it out from the words.
+enum class StatusSeverity : core::u8 {
+  // Something happened or is under way.
+  Info,
+  // A request was refused or needs a look; nothing is broken.
+  Caution,
+  // Something failed.
+  Error,
+};
+
 // Project-file state is owned by the Director because only it owns the complete
 // authored document. The editor borrows this small view for its File menu and
 // status bar, then returns path requests like every other authoring intent.
 struct EditorProjectState final {
   std::string_view path;
   std::string_view message;
+  StatusSeverity message_severity{};
   bool dirty{};
   // Incremented only after a successful load, so editor-local selections and
   // gestures cannot retain node identities from the previous project.
