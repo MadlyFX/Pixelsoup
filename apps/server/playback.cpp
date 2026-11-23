@@ -318,8 +318,14 @@ struct NodeAssets final {
     // server. It is asked when the manifest changes and when the operator
     // presses RESCAN, and at no other time.
     ProjectAssetReadiness node_asset_check{};
-    const ProjectAssetAvailability &node_asset_availability{
-        node_asset_check.availability()};
+    // A function and not a self-referencing member: in NodePlayback's
+    // aggregate initialisation MSVC bound such a reference against
+    // NodePlayback's address instead of this struct's, and the node crashed
+    // reading the vector it found there.
+    [[nodiscard]] const ProjectAssetAvailability &
+    node_asset_availability() const noexcept {
+        return node_asset_check.availability();
+    }
     // The RESCAN generation last seen in the committed document.
     std::optional<core::u64> node_asset_refresh_generation{};
     core::AssetCommit node_asset_commit{};
@@ -1346,9 +1352,9 @@ void NodePlayback::track_assets(NodeTick &tick) {
             }
             // One line per actual change, not per retry. The ongoing state
             // belongs on the Output Monitor, not in a five-second log.
-            if (!asset_state.node_asset_availability.ready() && (first_answer || readiness_changed)) {
+            if (!asset_state.node_asset_availability().ready() && (first_answer || readiness_changed)) {
                 for (const ProjectAssetPresence &presence :
-                     asset_state.node_asset_availability.assets) {
+                     asset_state.node_asset_availability().assets) {
                     if (!presence.present) {
                         std::cerr << "node " << options.node_index
                                   << " cannot open asset "
@@ -1364,7 +1370,7 @@ void NodePlayback::track_assets(NodeTick &tick) {
                 refreshed{};
             std::size_t refreshed_count{};
             if (build_node_media_status(
-                    asset_state.node_asset_registry, asset_state.node_asset_availability,
+                    asset_state.node_asset_registry, asset_state.node_asset_availability(),
                     proxies.node_proxy_artifacts.get(), proxies.node_proxy_generator.get(),
                     proxies.node_decode_support, asset_state.node_asset_manifest_digest,
                     refreshed, refreshed_count)) {
@@ -1521,17 +1527,17 @@ void NodePlayback::evaluate_scene(NodeTick &tick) {
         std::vector<ProxyPlacementObservation> observations;
         bool proxies_ready = resolve_scene_proxies(
             proxies.node_proxy_playback, tick.scene_frame, asset_state.node_asset_registry,
-            asset_state.node_asset_availability, observations);
+            asset_state.node_asset_availability(), observations);
         if (tick.switcher_progress.active) {
             proxies_ready = resolve_scene_proxies(
                                 proxies.node_proxy_playback, tick.transition_from_frame,
                                 asset_state.node_asset_registry,
-                                asset_state.node_asset_availability, observations) &&
+                                asset_state.node_asset_availability(), observations) &&
                             proxies_ready;
             proxies_ready = resolve_scene_proxies(
                                 proxies.node_proxy_playback, tick.transition_to_frame,
                                 asset_state.node_asset_registry,
-                                asset_state.node_asset_availability, observations) &&
+                                asset_state.node_asset_availability(), observations) &&
                             proxies_ready;
         }
         report_proxy_status_changes("node", observations,
