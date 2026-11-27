@@ -2,6 +2,23 @@
 
 namespace mediaserver::app {
 
+NodeRenderServer node_render_server(const PlaybackOptions& options,
+                                    const topology::HardwareMap& hardware) noexcept {
+    if (options.render_server == 0U) {
+        const topology::RenderServerLookup owner =
+            topology::render_server_for_node(hardware, options.node_index);
+        return NodeRenderServer{owner.device, owner.duplicate, false};
+    }
+    const topology::HardwareDevice* const card =
+        hardware.device(doc::NodeId{options.render_server});
+    if (card == nullptr ||
+        card->kind != topology::HardwareDeviceKind::RenderServer ||
+        !topology::render_server_active(hardware, *card)) {
+        return NodeRenderServer{nullptr, false, true};
+    }
+    return NodeRenderServer{card, false, false};
+}
+
 PresenterWindowSettings presenter_window_settings(
     const PlaybackOptions& options,
     const topology::HardwareMap& hardware) noexcept {
@@ -12,9 +29,8 @@ PresenterWindowSettings presenter_window_settings(
     if (!options.windowed || !options.output) {
         return result;
     }
-    const topology::RenderServerLookup owner =
-        topology::render_server_for_node(hardware, options.node_index);
-    if (owner.duplicate) {
+    const NodeRenderServer owner = node_render_server(options, hardware);
+    if (owner.duplicate || owner.missing) {
         return result;
     }
     const topology::HardwareDevice* const selected = owner.device;
@@ -51,9 +67,8 @@ std::optional<PresenterWindowSettings> presenter_window_update(
         return fallback;
     }
 
-    const topology::RenderServerLookup owner =
-        topology::render_server_for_node(hardware, options.node_index);
-    if (owner.duplicate) {
+    const NodeRenderServer owner = node_render_server(options, hardware);
+    if (owner.duplicate || owner.missing) {
         return std::nullopt;
     }
     const topology::HardwareDevice* const selected = owner.device;

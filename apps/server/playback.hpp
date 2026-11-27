@@ -20,6 +20,8 @@
 
 namespace mediaserver::app {
 
+class RenderServerDirectory;
+
 struct PlaybackOptions final {
     bool enabled{};
     show::FrameRate rate{show::FrameRate{24U, 1U}};
@@ -96,6 +98,13 @@ struct PlaybackOptions final {
     bool director_epoch_from_command_line{};
     bool lifecycle_password_from_command_line{};
     bool wal_path_from_command_line{};
+    // Director only: where the show loop publishes the evaluated hardware map
+    // for session workers to find each render machine's card. Owned by main.
+    RenderServerDirectory* render_servers{};
+    // Node only: the Render Server card the Director assigned at hello, or
+    // zero for a command-line launch with no card (which finds its window by
+    // node_index).
+    core::u64 render_server{};
 };
 
 enum class InitialFeedMapKind : core::u8 {

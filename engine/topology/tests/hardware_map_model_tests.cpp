@@ -191,19 +191,68 @@ void authored_control_and_window_settings_round_trip() {
                  topology::HardwareWindowMode::Borderless);
   TOPOLOGY_CHECK(render->desktop_x == -1920);
   TOPOLOGY_CHECK(render->desktop_y == -120);
-  const auto endpoint = topology::lifecycle_endpoint_for(map, *render);
-  TOPOLOGY_CHECK(endpoint.has_value());
-  TOPOLOGY_CHECK(*endpoint == "127.0.0.1:50002");
+  // No address and no machine bound: nothing to reach.
+  TOPOLOGY_CHECK(!topology::lifecycle_endpoint_for(map, *render));
 
   topology::HardwareMap ipv6 = map;
   TOPOLOGY_CHECK(ipv6.devices.size() > 1U);
   topology::HardwareDevice &mutable_render = ipv6.devices[1U];
   TOPOLOGY_CHECK(mutable_render.node == doc::NodeId{2U});
+  // A manual address takes the project's base port; the card's output slot
+  // no longer offsets it.
   mutable_render.address = "2001:db8::25";
   const auto ipv6_endpoint =
       topology::lifecycle_endpoint_for(ipv6, mutable_render);
   TOPOLOGY_CHECK(ipv6_endpoint.has_value());
-  TOPOLOGY_CHECK(*ipv6_endpoint == "[2001:db8::25]:50002");
+  TOPOLOGY_CHECK(*ipv6_endpoint == "[2001:db8::25]:50000");
+}
+
+void a_card_binds_a_machine_and_is_switched_in_and_out_of_use() {
+  auto nodes = configured_chain();
+  nodes[1U].properties.insert_or_assign(
+      std::string{schema::machine_id},
+      doc::PropertyValue{std::string{"0123456789abcdef0011223344556677"}});
+  nodes[1U].properties.insert_or_assign(std::string{schema::in_use},
+                                        doc::PropertyValue{false});
+  topology::HardwareMapModel model;
+  model.reset(root_of(nodes));
+  TOPOLOGY_CHECK(model.counters().rejected == 0U);
+  const topology::HardwareMap map = model.evaluate();
+  const topology::HardwareDevice *const render = map.device(doc::NodeId{2U});
+  TOPOLOGY_CHECK(render != nullptr);
+  TOPOLOGY_CHECK(render->machine_id ==
+                 (topology::HardwareMachineId{0x0123456789ABCDEFULL,
+                                              0x0011223344556677ULL}));
+  TOPOLOGY_CHECK(!render->in_use);
+  // Cabled, but out of use: not a cluster member, its cables kept.
+  TOPOLOGY_CHECK(map.links.size() == 3U);
+  TOPOLOGY_CHECK(!topology::render_server_active(map, *render));
+  TOPOLOGY_CHECK(topology::cluster_render_servers(map).empty());
+  TOPOLOGY_CHECK(topology::render_server_for_machine(map, render->machine_id) ==
+                 render);
+
+  // Absent means in use and no machine: older cards keep their meaning.
+  topology::HardwareMapModel plain;
+  plain.reset(root_of(configured_chain()));
+  const topology::HardwareMap plain_map = plain.evaluate();
+  TOPOLOGY_CHECK(plain_map.device(doc::NodeId{2U})->in_use);
+  TOPOLOGY_CHECK(!plain_map.device(doc::NodeId{2U})->machine_id.valid());
+  TOPOLOGY_CHECK(topology::cluster_render_servers(plain_map).size() == 1U);
+
+  // A malformed machine ID or a non-boolean switch rejects the card.
+  auto bad_id = configured_chain();
+  bad_id[1U].properties.insert_or_assign(
+      std::string{schema::machine_id},
+      doc::PropertyValue{std::string{"not-an-id"}});
+  topology::HardwareMapModel bad_id_model;
+  bad_id_model.reset(root_of(bad_id));
+  TOPOLOGY_CHECK(bad_id_model.counters().rejected == 1U);
+  auto bad_switch = configured_chain();
+  bad_switch[1U].properties.insert_or_assign(
+      std::string{schema::in_use}, doc::PropertyValue{std::int64_t{0}});
+  topology::HardwareMapModel bad_switch_model;
+  bad_switch_model.reset(root_of(bad_switch));
+  TOPOLOGY_CHECK(bad_switch_model.counters().rejected == 1U);
 }
 
 void invalid_control_and_window_vocabulary_are_rejected() {
@@ -261,7 +310,9 @@ void invalid_control_and_window_vocabulary_are_rejected() {
   last.lifecycle_endpoint.clear();
   const auto endpoint = topology::lifecycle_endpoint_for(max_port, last);
   TOPOLOGY_CHECK(endpoint.has_value());
-  TOPOLOGY_CHECK(*endpoint == "192.0.2.10:65535");
+  TOPOLOGY_CHECK(*endpoint ==
+                 "192.0.2.10:" +
+                     std::to_string(topology::max_hardware_control_base_port));
 }
 
 void checkpoint_and_streamed_deltas_agree() {
@@ -491,6 +542,29 @@ void every_authored_field_contributes_to_the_digest() {
   topology::HardwareMapModel index_changed;
   index_changed.reset(root_of(changed_nodes));
   TOPOLOGY_CHECK(topology::digest(index_changed.evaluate()) != reference);
+
+  changed_nodes = configured_chain();
+  changed_nodes[1U].properties.insert_or_assign(
+      std::string{schema::machine_id},
+      doc::PropertyValue{std::string{"0123456789ABCDEF0011223344556677"}});
+  topology::HardwareMapModel bound;
+  bound.reset(root_of(changed_nodes));
+  TOPOLOGY_CHECK(topology::digest(bound.evaluate()) != reference);
+
+  changed_nodes = configured_chain();
+  changed_nodes[1U].properties.insert_or_assign(std::string{schema::in_use},
+                                                doc::PropertyValue{false});
+  topology::HardwareMapModel switched_off;
+  switched_off.reset(root_of(changed_nodes));
+  TOPOLOGY_CHECK(topology::digest(switched_off.evaluate()) != reference);
+
+  // Written out at its default, a switch leaves the digest as it was.
+  changed_nodes = configured_chain();
+  changed_nodes[1U].properties.insert_or_assign(std::string{schema::in_use},
+                                                doc::PropertyValue{true});
+  topology::HardwareMapModel explicit_on;
+  explicit_on.reset(root_of(changed_nodes));
+  TOPOLOGY_CHECK(topology::digest(explicit_on.evaluate()) == reference);
 
   changed_nodes = configured_chain();
   changed_nodes[1U].properties.insert_or_assign(
@@ -1018,7 +1092,7 @@ struct Case final {
   void (*function)();
 };
 
-constexpr std::array<Case, 19U> cases{{
+constexpr std::array<Case, 20U> cases{{
     {"decimal rates become exact fractions",
      &decimal_rates_become_exact_fractions},
     {"a reporting processor proposes its walls",
@@ -1037,6 +1111,8 @@ constexpr std::array<Case, 19U> cases{{
      &a_document_becomes_the_configured_hardware_chain},
     {"checkpoint and streamed deltas agree",
      &checkpoint_and_streamed_deltas_agree},
+    {"a card binds a machine and is switched in and out of use",
+     &a_card_binds_a_machine_and_is_switched_in_and_out_of_use},
     {"authored control and window settings round trip",
      &authored_control_and_window_settings_round_trip},
     {"invalid control and window vocabulary are rejected",

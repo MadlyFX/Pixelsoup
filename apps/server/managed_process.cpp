@@ -1,5 +1,7 @@
 #include "managed_process.hpp"
 
+#include "render_node_exit.hpp"
+
 #include <chrono>
 #include <mutex>
 #include <new>
@@ -118,6 +120,12 @@ public:
             CloseHandle(job);
             job = nullptr;
         }
+        if (exit_code == static_cast<DWORD>(render_node_rejoin_exit_code)) {
+            // Its card was reassigned or switched off: a fresh process
+            // stands by or opens the outputs of the card it is bound to now.
+            state = net::ClusterProcessState::Stopped;
+            return start();
+        }
         state = exit_code == 0U ? net::ClusterProcessState::Stopped
                                 : net::ClusterProcessState::Faulted;
         return reply(net::ClusterLifecycleOutcome::NoChange, state,
@@ -144,6 +152,11 @@ public:
                          generation, "process status failed");
         }
         pid = -1;
+        if (WIFEXITED(process_status) &&
+            WEXITSTATUS(process_status) == render_node_rejoin_exit_code) {
+            state = net::ClusterProcessState::Stopped;
+            return start();
+        }
         state = WIFEXITED(process_status) && WEXITSTATUS(process_status) == 0
                     ? net::ClusterProcessState::Stopped
                     : net::ClusterProcessState::Faulted;

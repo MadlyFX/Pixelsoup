@@ -138,6 +138,25 @@ ports_for(HardwareDeviceKind kind) noexcept;
 [[nodiscard]] const HardwarePort *find_port(HardwareDeviceKind kind,
                                             core::u8 index) noexcept;
 
+// A render machine's ID: generated once on that machine and sent at hello.
+// A Render Server card is bound to one, which is how the Director knows which
+// card a connecting render process renders for.
+struct HardwareMachineId final {
+  core::u64 high{};
+  core::u64 low{};
+
+  [[nodiscard]] bool valid() const noexcept { return high != 0U || low != 0U; }
+  bool operator==(const HardwareMachineId &) const = default;
+  auto operator<=>(const HardwareMachineId &) const = default;
+};
+
+// 32 uppercase hexadecimal digits, as the render machine stores it.
+[[nodiscard]] std::string format_machine_id(HardwareMachineId id);
+// 32 hexadecimal digits in either case; nothing for anything else, zero
+// included.
+[[nodiscard]] std::optional<HardwareMachineId>
+parse_machine_id(std::string_view encoded) noexcept;
+
 struct HardwareDevice final {
   // Document provenance, needed by selection and edits. Runtime identities
   // are separate and may be rebound without changing this authored object.
@@ -146,13 +165,16 @@ struct HardwareDevice final {
   std::string name;
   core::i32 grid_x{};
   core::i32 grid_y{};
-  // Numeric IPv4/IPv6 host address for lifecycle control; blank means local
-  // loopback. Hostname resolution is deliberately not implied by this field.
-  // Runtime inventory may report a separate human-facing machine name.
+  // A manual numeric IPv4/IPv6 address for a machine discovery cannot reach
+  // (another subnet), optionally ADDRESS:PORT or [IPV6]:PORT. Blank: the
+  // address discovery finds for the bound machine. Hostname resolution is
+  // deliberately not implied by this field.
   std::string address;
   std::string lifecycle_endpoint;
-  // Runtime output identity. This is the exact value passed to the managed
-  // render process as --node-index; it is never inferred from map ordering.
+  // The card's output slot: the Director's runtime arrays (frame barrier,
+  // sync status, lockstep) use it, and it reaches the render process at
+  // hello. Chosen once when the card is placed and never shown or edited;
+  // the machine binding below is what ties a render machine to the card.
   core::u32 node_index{};
   core::u32 width{1920U};
   core::u32 height{1080U};
@@ -170,6 +192,12 @@ struct HardwareDevice final {
   // talks to `address` (a numeric IP, optionally with a :port for a
   // simulator); Generic leaves the processor unmonitored.
   HardwareProcessorProtocol protocol{HardwareProcessorProtocol::Generic};
+  // Render Servers only: the render machine bound to this card, or none.
+  HardwareMachineId machine_id{};
+  // Render Servers only: an authored choice about today's show. A card that
+  // is not in use keeps its cables, bindings and mapping but is never
+  // launched and never a cluster member. Never set automatically.
+  bool in_use{true};
 
   bool operator==(const HardwareDevice &) const = default;
 };
@@ -292,12 +320,23 @@ format_display_adapter_id(core::u64 adapter_id);
 [[nodiscard]] std::optional<core::u64>
 parse_display_adapter_id(std::string_view encoded) noexcept;
 
-// Resolves the listener without storing redundant per-node endpoints. New
-// projects use Address (blank means loopback) and base_port + node_index. An
-// old lifecycle_endpoint is honored only while no settings node exists.
+// Where discovery currently finds a render machine's lifecycle listener, as
+// "HOST:PORT". Transient: never saved into the project.
+struct DiscoveredRenderMachine final {
+  HardwareMachineId machine_id{};
+  std::string endpoint;
+
+  bool operator==(const DiscoveredRenderMachine &) const = default;
+};
+
+// Resolves a card's lifecycle listener. A manual address on the card wins,
+// with the project's base control port unless it names a port. Otherwise the
+// endpoint discovery found for the card's machine ID; nothing when the card
+// has no machine or discovery has not heard it. An old lifecycle_endpoint is
+// honored only while no settings node exists.
 [[nodiscard]] std::optional<std::string>
-lifecycle_endpoint_for(const HardwareMap &map,
-                       const HardwareDevice &device);
+lifecycle_endpoint_for(const HardwareMap &map, const HardwareDevice &device,
+                       std::span<const DiscoveredRenderMachine> discovered = {});
 
 // True only for a typed output-to-input cable between two different devices.
 [[nodiscard]] bool compatible(const HardwareDevice &from_device,
@@ -305,9 +344,10 @@ lifecycle_endpoint_for(const HardwareMap &map,
                               const HardwareDevice &to_device,
                               core::u8 to_port) noexcept;
 
-// Whether a Render Server takes part in the show. The map is a node graph, so
-// a card no cable touches and no output binding names is parked: an
-// alternative or future configuration kept on the map. A parked card is never
+// Whether a Render Server takes part in the show: it is in use and wired.
+// The map is a node graph, so a card no cable touches and no output binding
+// names is parked: an alternative or future configuration kept on the map. A
+// card switched out of use behaves the same while keeping its wiring. A parked card is never
 // launched, never gates Program, never joins the asset cohort, and cannot make
 // a wired card's node index ambiguous; the Director still asks its machine for
 // status and displays so its outputs can be cabled. Always false for other
@@ -329,6 +369,28 @@ render_server_for_node(const HardwareMap &map, core::u32 node_index) noexcept;
 // in map order.
 [[nodiscard]] std::vector<const HardwareDevice *>
 cluster_render_servers(const HardwareMap &map);
+
+// The card bound to a machine ID, active or not, or nothing. Should two be
+// bound - edits from two operators landing together - the lowest document id
+// wins, so every reader agrees.
+[[nodiscard]] const HardwareDevice *
+render_server_for_machine(const HardwareMap &map,
+                          HardwareMachineId machine_id) noexcept;
+
+// What the Director tells a connecting render process. The card bound to
+// its machine ID, when that card is a cluster member, assigns it the card's
+// output slot. A command-line launch with no card that asked for a window
+// gets it when no cluster member claims that slot. Everything else stands
+// by: no card, a card not in use or parked, or a slot another card owns.
+struct RenderNodeAssignment final {
+  bool assigned{};
+  // Null for a command-line launch with no card.
+  const HardwareDevice *card{};
+  core::u32 node_index{};
+};
+[[nodiscard]] RenderNodeAssignment
+assign_render_node(const HardwareMap &map, HardwareMachineId machine_id,
+                   std::optional<core::u32> requested_node_index) noexcept;
 
 // The node index of the active Render Server marked as the main node, or
 // nothing when none is. Should two be marked - edits from two operators

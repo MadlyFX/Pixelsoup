@@ -141,42 +141,47 @@ local network and asks for this machine's settings:
 
 - leave the control machine address empty for automatic discovery; its
   current address and port appear in the window when found;
-- leave the folded **Advanced** fields (node index, control port and show ID)
-  alone: the editor assigns a free node index and supplies its show ID, and
-  the control port follows the node index. The section opens on its own when
-  any of them has been set;
+- leave the folded **Advanced** fields (control port and show ID) alone: the
+  control port is 47840 and the show ID comes from the editor it finds. The
+  section opens on its own when either has been set;
 - the render node password from **File > Preferences** on the control machine,
   or nothing if none is set there.
 
-Setup generates and saves a unique machine ID once. The editor saves its
-assignment of that ID to an output node index before starting the node. Several
-new nodes can enroll together without choosing the same index, and the same
-machine keeps its index after node or editor restarts. These records live
-beside the editor's WAL as `<wal>.nodes-<show-id>.bin`; retain them along with
-the render machine's Preferences when preserving a setup. A missing table
-starts a new assignment history; an unreadable table refuses enrollment.
+A render machine has no node index. Setup generates its **machine ID** once
+and keeps it; the window shows it. In the editor's Hardware Map the machine
+appears under **Detected on network**: drag it onto the Render Server card for
+the wall it drives (or onto empty floor for a new card). The card now holds
+that machine ID, and that is the only record of which machine drives which
+wall. The card keeps its cables, outputs and feed mapping whichever machine is
+bound to it, so a spare is swapped in by dragging it onto the card.
+
+When the render process connects, the editor looks up the card bound to its
+machine ID and tells it which outputs to open. A machine whose card is not in
+use, is not wired yet, or that no card is bound to **stands by**: it stays
+connected, opens no outputs and is not a fault, and shows "Standing by" under
+Detected on network and in its own render-machine window, which keeps STOP
+and RESTART since the process is still running. It joins as soon as a card in use is bound to it. If the
+machine is dragged to another card, or its card is switched out of use, during
+a show, its render process restarts itself and stands by or opens the new
+card's outputs.
 
 The node discovers the editor again on every render-process start, including
 Start and Restart from Output Monitor. It waits if no matching editor is running.
 If several editors are visible, close the extra editors or select one with a
-manual address and port or a Show ID filter. A manual node index requests that
-specific index; an index already reserved for another identity is refused.
-Discovery uses UDP 47839 on the editor and render machines; the show connection
-also needs the editor's TCP port, normally 45060. Discovery is limited to the
-local IPv4 network. Use a manual address across routed networks or when UDP
-broadcast is blocked. To replace a previously saved address with discovery,
-clear it under **Change settings** and save. Clear Node index and Show ID as
-well to enable their automatic values. A discovered address is displayed
-without being stored as a fixed IP. Fully manual address, show and index
-settings remain available for networks where discovery is disabled.
+manual address and port or a Show ID filter. Discovery uses UDP 47839 on the
+editor and render machines; the show connection also needs the editor's TCP
+port, normally 45060. Discovery is limited to the local IPv4 network. Use a
+manual address across routed networks or when UDP broadcast is blocked. To
+replace a previously saved address with discovery, clear it under **Change
+settings** and save. A discovered address is displayed without being stored as
+a fixed IP.
 
 The render-process status describes the supervised process. An editor appearing
 in discovery confirms that it advertised its listener; Output Monitor's session
 and readiness state confirms whether the node has joined and can render.
 
 **SAVE AND START** stores them in this machine's per-user Preferences - never
-in a project - and waits for an editor to assign identity, then starts the
-lifecycle agent and render process. From then on, double-clicking `pixelsoup.exe` (or a shortcut
+in a project - then starts the lifecycle agent and render process. From then on, double-clicking `pixelsoup.exe` (or a shortcut
 to it, or `pixelsoup.exe --render-machine`) skips the form and runs with
 those settings; **CHANGE SETTINGS** edits them. The window shows the render
 process with local START, STOP and RESTART, the control port Output Monitor
@@ -189,7 +194,7 @@ a terminal it keeps logging there. `pixelsoup.exe --render-machine
 --validate-startup` prints what a launch would start without opening anything.
 
 On Windows the window also checks for Pixelsoup's inbound firewall rules -
-the control port (TCP 47840 + node index) and discovery (UDP 47839) - and while
+the control port (TCP 47840 unless changed) and discovery (UDP 47839) - and while
 one is missing offers **ALLOW THROUGH FIREWALL**: Windows asks for an
 administrator, then exactly those two rules are added, replacing any earlier
 copy. Nothing else is changed. If Windows showed its own "allow access" prompt
@@ -216,9 +221,12 @@ so, and a machine started with a different password reads `password rejected`.
 The password is kept on this machine only as the key it derives
 (PBKDF2-HMAC-SHA256), never in a project.
 
-`-NodeIndex` selects which slice of the wall that machine drives and must be
-distinct per render machine; the 128-bit node identity is derived from it.
-`-Fullscreen` drives a real wall, `-Windowed` is easier while setting up.
+`-NodeIndex` gives a command-line node an output window of its own for a show
+with no Render Server card for it (the demos); it must be distinct per render
+machine, and the script derives the machine ID from it. Once the machine is
+dragged onto a card, the card decides what it draws and `-NodeIndex` no longer
+matters. `-Fullscreen` drives a real wall, `-Windowed` is easier while setting
+up.
 
 Both scripts take `-Build auto|packaged|release|debug`. `auto` prefers a
 packaged `pixelsoup.exe` beside the scripts directory, then the
@@ -232,12 +240,12 @@ the render process and starts it immediately. That is what lets Output Monitor
 START, RESTART, and STOP the node, and what reports its sync device, house
 reference, and display lock state. Finish the link in the editor: open
 Hardware Map, where the machine appears under **Detected on network** along
-the bottom of the map, and drag it on (or click it). The new Render Server card
-already has the machine's name, address, and node index. By hand it is a Render
-Server with that node index, the render machine's address, and control port
-47840 + the node index (the script's default). Pass `-Direct` to skip the agent
-and run the render process alone - no remote control, but one fewer moving part
-when first proving connectivity.
+the bottom of the map, and drag it onto its Render Server card, or onto the
+floor for a new card bound to it. For a machine discovery cannot reach (another
+subnet), type its address - or address:port - in the card's **Host IP**; the
+control port defaults to the project's base port, 47840. Pass `-Direct` to
+skip the agent and run the render process alone - no remote control, but one
+fewer moving part when first proving connectivity.
 
 Two things are commonly in the way. Windows Firewall must allow the Director
 port inbound on the control machine, and on each render machine the lifecycle
@@ -1214,7 +1222,7 @@ at start-up and the built-in defaults are used; it is never silently ignored.
 
 A render machine has its own small window instead of this panel (see [Run
 across two machines](#run-across-two-machines)). Its settings - the control
-machine's address, node index, control port and show ID - live in the same
+machine's address, its machine ID, control port and show ID - live in the same
 per-user record, and the render node password is one setting whichever end of
 the connection the machine is: on a machine that runs both, the editor and its
 render machine agree by construction. Each side saves only its own fields.
@@ -1388,7 +1396,7 @@ or lighting assets, stale bytes and verification failures still disable those
 controls. STOP remains available. See [offline media](media-playback.md#offline-media).
 
 Asset readiness is reported, not enforced against the switcher. A disconnect,
-restart, stale manifest, duplicate node index, or pending Hardware Map change
+restart, stale manifest, or pending Hardware Map change
 shows on the Output Monitor, but it does not hold a Program promotion: the
 operator, not the readiness gate, decides when a look goes on air.
 
@@ -1830,7 +1838,10 @@ every render machine's agent the same one with `--lifecycle-password=TEXT` or
 `--lifecycle-secret-file=PATH` (a file holding the password, which keeps it
 out of process listings; restrict it to the service account). An agent with
 neither runs unsecured and accepts any Pixelsoup on the network. For
-example, this agent supervises node 0:
+example, this agent supervises the render machine with the ID below.
+`--lifecycle-node-index=N` is optional: it asks for output window N for a
+show with no Render Server card bound to this machine (the demos). With a card
+bound, the card decides, and the agent answers Output Monitor for that card:
 
 ```powershell
 pixelsoup.exe `
@@ -1859,33 +1870,51 @@ password, and do not expose the listener to the public Internet.
 47839 (`--lifecycle-discovery-port=N` to move it, `0` to turn it off), and the
 editor asks every two seconds - by broadcast on each IPv4 interface and on
 loopback - listing what answered under **Detected on network** at the bottom of
-Hardware Map. Drag a machine onto the map, or click it to drop it at a free
-spot, and its Render Server card starts with the machine's name, address, and
-node index; the first one placed also moves the project's control port to
-where that machine listens. A machine already on the map has a green outline
-and selects its card. Otherwise a card says, in amber, what would stop it
-working before it is placed: its node index already used by another card (a click selects that
-card, often the same machine at an old address), a control port the project's
-range does not reach, or a password mismatch. The answer carries the machine's
-name, node index, control port, and whether it has a password - never the
-password - and authorizes nothing; control still goes over the authenticated
-lifecycle channel. Discovery stays on one broadcast domain, so a machine on
-another subnet is entered by hand.
+Hardware Map. Drag a machine onto a Render Server card to bind it there, onto
+empty floor for a new card bound to it, or click it to drop a new card at a
+free spot. A machine bound to a card has a green outline and a click selects
+its card; it can still be dragged to another card, which takes it off the old
+one in the same undoable step. A card says, in amber, what would stop it
+working: no machine ID (an agent not told one), or a password mismatch. A
+machine no card in use is bound to reads "Standing by". The answer carries the
+machine's name, machine ID, control port, and whether it has a password -
+never the password - and authorizes nothing; control still goes over the
+authenticated lifecycle channel. Discovery stays on one broadcast domain, so a
+machine on another subnet is entered by hand.
 
-In Hardware Map, set the project-wide control port and assign each Render
-Server a unique numeric node index plus a numeric IPv4/IPv6 address (a blank
-address means local loopback). Output Monitor derives the endpoint, rejects
-duplicate node indices from lifecycle actions, and displays listener/process
-state plus runtime inventory. Only a cabled card is part of the show: a Render
-Server no cable touches and no output binding names reads `Parked` on the map -
-an alternative configuration - and is never launched, never holds the
-Program gate or the asset cohort for the rest of the cluster, and cannot make a
-cabled card's node index a duplicate. The Director still asks a parked card's
-machine for its status and displays, so its real video outputs show on the
-card before the first cable; it stays out of Output Monitor. A newly placed card takes the next free
-node index. **Main node**, under Node index, chooses the one render node whose
-playhead the Timeline draws beside the editor's; a parked card is never the
-main node. The first Render Server placed in a show starts ticked; later
+In Hardware Map, each Render Server card shows its **Machine** (the bound
+render machine, or "No machine. Drag one here."), its **Show** switch and its
+**Host IP**. Host IP is only for a machine discovery cannot reach: its address,
+or address:port, with the project-wide control port as the default. Otherwise
+Output Monitor reaches the bound machine wherever discovery finds it, and
+displays listener/process state plus runtime inventory. Each card also has an
+internal output slot, chosen when it is placed and never shown; it is not
+something to set or match.
+
+A card takes part in the show when it is **In use** and wired. Two things
+leave it out, both keeping its cables, outputs and mapping:
+
+- **In use** switched off: an authored choice about today's show - a
+  reflection wall not built today. The card reads `Not in use`, is never
+  launched, never holds the Program gate or the asset cohort, and its machine
+  can be powered down or used elsewhere. The switch is replicated and part of
+  the hardware digest; nothing ever sets it on its own.
+- Not wired: a Render Server no cable touches and no output binding names
+  reads `Parked` - an alternative or future configuration. The Director still
+  asks a parked card's machine for its status and displays, so its real video
+  outputs show on the card before the first cable; it stays out of Output
+  Monitor.
+
+A card that is in use but whose machine is missing, stopped or faulted still
+counts: every output holds Program and new asset sets until it returns. That
+is deliberate - a missing wall is never hidden. Beside the In use switch such a
+card offers **Take out of show**, which switches In use off as one undoable
+edit so the rest play; switch it back on when the machine returns.
+
+**Main node**, under the Show switch, chooses the one render node whose
+playhead the Timeline draws beside the editor's; a card that is parked or not
+in use is never the main node, and the Timeline then shows the editor's own
+playhead. The first Render Server placed in a show starts ticked; later
 cards start unticked. Display targets are observations, not persistent
 project state; on Windows they are active DisplayConfig targets, not a promise
 of unused physical connectors.
@@ -1981,8 +2010,9 @@ Feed index. Changing bindings is replicated as project state; Restart from
 Output Monitor relaunches the same process, which reapplies the saved deployment.
 A Render Server with no output binding opens nothing and reads `NO DISPLAY IS
 BOUND TO THIS RENDER SERVER`; bind a display to one of its outputs. Only a
-render process whose node index no Render Server card claims - a command-line
-launch such as the wall demo - opens the single window its arguments describe.
+command-line launch with no Render Server card bound to its machine - the
+wall demo - opens the single window its `--node-index` describes, as long as
+no card in use already has that output slot.
 
 ## Hardware Map and LED processors
 

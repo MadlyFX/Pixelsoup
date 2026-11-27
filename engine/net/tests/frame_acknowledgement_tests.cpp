@@ -108,16 +108,16 @@ private:
 
 class TestLeaseAuthority final : public net::NodeSessionLeaseAuthority {
 public:
-    [[nodiscard]] bool claim(
+    [[nodiscard]] net::NodeLeaseClaim claim(
         const net::NodeSessionIdentity& identity,
         net::Id128 session_id) noexcept override {
         ++claims;
         if (active_identity.has_value()) {
-            return false;
+            return net::NodeLeaseClaim::InUse;
         }
         active_identity = identity;
         active_session = session_id;
-        return true;
+        return net::NodeLeaseClaim::Claimed;
     }
 
     void release(

@@ -18,7 +18,9 @@ namespace {
 [[nodiscard]] ManagedRenderProcessConfig
 process_config(const LifecycleAgentConfig& config) {
     std::vector<std::string> arguments = config.child_arguments;
-    arguments.push_back("--node-index=" + std::to_string(config.node_index));
+    if (config.node_index.has_value()) {
+        arguments.push_back("--node-index=" + std::to_string(*config.node_index));
+    }
     if (!config.log_directory.empty()) {
         const std::u8string directory = config.log_directory.u8string();
         arguments.push_back(
@@ -37,10 +39,14 @@ process_config(const LifecycleAgentConfig& config) {
     return process;
 }
 
+// The listener answers for whichever slot the Director's card for this
+// machine has. A command-line node index only chooses the window the render
+// process asks for when no card is bound to it, so it never refuses a card.
 [[nodiscard]] net::ClusterLifecycleServiceConfig
 service_config(const LifecycleAgentConfig& config) {
     return net::ClusterLifecycleServiceConfig{
-        config.listen, config.node_index, config.secret,
+        config.listen, net::any_lifecycle_node_index,
+        config.secret,
         std::chrono::milliseconds{1'500}, std::chrono::milliseconds{1'500}};
 }
 
@@ -117,7 +123,7 @@ LifecycleAgent::start() {
         net::ClusterDiscoveryResponderConfig discovery_config{};
         discovery_config.bind_endpoint = {asio::ip::address_v4::any(),
                                           discovery_port};
-        discovery_config.node_index = state.config.node_index;
+        discovery_config.machine_id = state.config.machine_id;
         discovery_config.control_endpoint = listening.value();
         discovery_config.password_set = !state.unsecured;
         if (!net::ClusterDiscoveryResponder::valid_configuration(

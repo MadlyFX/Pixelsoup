@@ -121,7 +121,6 @@ inline constexpr std::uint32_t default_proxy_cache_gibibytes = 8U;
 inline constexpr std::uint32_t minimum_proxy_cache_gibibytes = 1U;
 inline constexpr std::uint32_t maximum_proxy_cache_gibibytes = 1'024U;
 // The same bound the lifecycle agent puts on --lifecycle-node-index.
-inline constexpr std::uint32_t maximum_render_machine_node_index = 4'095U;
 
 enum class ProxyTranscodePriority : std::uint8_t {
     Background = 0U,
@@ -188,20 +187,17 @@ struct Preferences final {
     // "auto" discovers the Director for this show on each process start;
     // otherwise "ADDRESS:PORT" is an explicit manual override.
     std::string render_machine_director;
-    // Output identity in the Hardware Map. UINT32_MAX asks the editor to assign it.
-    std::uint32_t render_machine_node_index{};
-    // Generated once on setup. Independent of the editor-assigned output index.
+    // This machine's ID, generated once on setup. A Render Server card in the
+    // project is bound to it; the machine itself carries no node index.
     std::string render_machine_node_id;
     // TCP port Output Monitor controls the agent on. Zero is the default,
-    // 47840 plus the node index, which is where the editor looks first.
+    // 47840. Discovery tells the editor whichever port it is.
     std::uint32_t render_machine_control_port{};
     // 32 hexadecimal characters; empty adopts the selected editor's show.
     std::string render_machine_show_id;
 
     [[nodiscard]] bool valid_render_machine() const noexcept {
-        return (render_machine_node_index <= maximum_render_machine_node_index ||
-                render_machine_node_index == 0xffffffffU) &&
-               render_machine_control_port <= 65'535U;
+        return render_machine_control_port <= 65'535U;
     }
 
     [[nodiscard]] bool valid_tuning() const noexcept {
@@ -228,7 +224,6 @@ struct Preferences final {
                playback_trail_frames == default_playback_trail_frames &&
                proxy_transcode_priority == default_proxy_transcode_priority &&
                render_machine_director.empty() &&
-               render_machine_node_index == 0U &&
                render_machine_node_id.empty() &&
                render_machine_control_port == 0U &&
                render_machine_show_id.empty();
@@ -285,16 +280,6 @@ load_workspace_layout(const std::filesystem::path &layout_file);
 [[nodiscard]] WorkspaceLayoutSaveResult
 save_workspace_layout(const std::filesystem::path &layout_file,
                       std::span<const std::byte> layout);
-
-// A separate checksummed, atomic record for the Director's stable node-index
-// assignments. Network startup workers own its bounded inner schema.
-using NodeAssignmentsLoadResult = core::Result<std::vector<std::byte>, SettingsError>;
-using NodeAssignmentsSaveResult = core::Result<std::filesystem::path, SettingsError>;
-[[nodiscard]] NodeAssignmentsLoadResult
-load_node_assignments(const std::filesystem::path& file);
-[[nodiscard]] NodeAssignmentsSaveResult
-save_node_assignments(const std::filesystem::path& file,
-                      std::span<const std::byte> bytes);
 
 // Startup probe: missing settings yield no candidate; corrupt/unreadable
 // settings or projects return a diagnostic while leaving all live state

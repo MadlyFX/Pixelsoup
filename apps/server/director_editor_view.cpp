@@ -9,6 +9,7 @@
 #include "playback_media.hpp"
 #include "playback_runtime.hpp"
 #include "proxy_generation_service.hpp"
+#include "render_server_directory.hpp"
 #include "renderer_lockstep.hpp"
 #include "thumbnail_service.hpp"
 #include "timeline_playback_cache.hpp"
@@ -1373,9 +1374,29 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
     auto &hardware_runtime = inputs.hardware_runtime;
     auto &renderer = inputs.renderer;
     auto &output_monitor = inputs.output_monitor;
+    // One discovery snapshot per wake: the controller reaches each card's
+    // machine where discovery found it, and the Hardware Map lists it.
+    const net::ClusterDiscoverySnapshot found =
+        options.lifecycle_discovery_port != 0U && editor_ui.discovery_browser
+            ? editor_ui.discovery_browser->snapshot()
+            : net::ClusterDiscoverySnapshot{};
     if (editor_ui.lifecycle_controller) {
         cluster_state.cluster_configuration_authored = true;
         try {
+            std::vector<topology::DiscoveredRenderMachine> discovered;
+            discovered.reserve(found.machines.size());
+            for (const net::ClusterDiscoveredMachine &machine : found.machines) {
+                if (machine.kind != net::ClusterDiscoveryKind::RenderMachine ||
+                    !machine.machine_id) {
+                    continue;
+                }
+                discovered.push_back(topology::DiscoveredRenderMachine{
+                    machine_id_of(machine.machine_id),
+                    machine.address.to_string() + ':' +
+                        std::to_string(machine.control_port)});
+            }
+            editor_ui.lifecycle_controller->set_discovered_machines(
+                std::move(discovered));
             editor_ui.lifecycle_controller->sync(hardware_map, asset_manifest,
                                        project.project_generation);
             output_nodes = editor_ui.lifecycle_controller->snapshot(&barrier);
@@ -1413,9 +1434,6 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
         discovery.port = options.lifecycle_discovery_port;
         discovery.password_set =
             editor_ui.preferences_view.active.render_node_password;
-        const net::ClusterDiscoverySnapshot found =
-            editor_ui.discovery_browser ? editor_ui.discovery_browser->snapshot()
-                              : net::ClusterDiscoverySnapshot{};
         if (!found.running) {
             const std::error_code reason =
                 found.error ? found.error : editor_ui.discovery_error;
@@ -1437,7 +1455,7 @@ PhaseExit DirectorShowLoop::project_output_monitor(DirectorTick &tick,
                          machine.addresses) {
                         shown.addresses.push_back(address.to_string());
                     }
-                    shown.node_index = machine.node_index;
+                    shown.machine_id = machine_id_of(machine.machine_id);
                     shown.control_port = machine.control_port;
                     shown.password_set = machine.password_set;
                     shown.this_machine = machine.this_machine;

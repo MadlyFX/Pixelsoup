@@ -21,6 +21,8 @@ struct DirectorLiveRegistration final {
     core::u32 node_index{};
     cmd::StreamCursor committed_cursor;
     core::u64 last_node_control_sequence{1U};
+    // The Render Server card the session was assigned at hello, or zero.
+    core::u64 render_server{};
 };
 
 enum class DirectorSessionLeaveReason : std::uint8_t {
@@ -34,6 +36,9 @@ enum class DirectorSessionLeaveReason : std::uint8_t {
     // cohort back past the barrier's lag limit. It catches up on its own and
     // rejoins at a later cut.
     LockstepLag,
+    // Its machine was bound to a different card, or its card was switched
+    // off. It reconnects and is assigned again or stands by.
+    Reassigned,
 };
 
 // Bounded acknowledgement-aggregation hook. Implementations may briefly

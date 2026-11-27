@@ -410,10 +410,11 @@ if(NOT node_playback_output MATCHES "show-range=100:200")
         "node playback did not report its show range: ${node_playback_output}")
 endif()
 
-# The unqualified launch cadence and range are the new-project defaults.
+# The unqualified launch cadence and range are the new-project defaults. No
+# --node-index: the Director assigns this machine's card at hello.
 execute_process(
     COMMAND "${SERVER_EXE}" --validate-startup --role=output
-        --director-connect=auto --show-id=auto --node-index=auto
+        --director-connect=auto --show-id=auto
         "--node-id=${node_id}" "--node-incarnation=${node_incarnation}"
         --playback
     WORKING_DIRECTORY "${TEST_ROOT}"
@@ -641,6 +642,26 @@ if(NOT lifecycle_output MATCHES
     message(FATAL_ERROR
         "lifecycle validation hid its explicit node identity: "
         "${lifecycle_output}")
+endif()
+# A render machine's agent has no node index: its card is assigned at hello.
+execute_process(
+    COMMAND
+        "${SERVER_EXE}"
+        --validate-startup
+        --lifecycle-listen=127.0.0.1:47840
+        "--lifecycle-child=${SERVER_EXE}"
+        --lifecycle-child-arg=--role=output
+        "--lifecycle-child-arg=--node-id=${node_id}"
+    WORKING_DIRECTORY "${TEST_ROOT}"
+    RESULT_VARIABLE assigned_agent_result
+    OUTPUT_VARIABLE assigned_agent_output
+    ERROR_VARIABLE assigned_agent_error
+)
+if(NOT assigned_agent_result EQUAL 0 OR NOT assigned_agent_output MATCHES
+    "lifecycle agent validated; node-index=assigned")
+    message(FATAL_ERROR
+        "an agent without a node index was not validated: "
+        "${assigned_agent_output}${assigned_agent_error}")
 endif()
 
 # The password is optional: an agent with none validates (and runs

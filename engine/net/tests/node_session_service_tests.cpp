@@ -141,7 +141,7 @@ private:
     config.session_defaults.show_id = id(1U);
     config.session_defaults.node_id = id(10U);
     config.session_defaults.incarnation = id(11U);
-    config.session_defaults.node_index = 10U;
+    config.session_defaults.requested_node_index = 10U;
     config.session_defaults.last_director_epoch = {};
     config.session_defaults.io.handshake_timeout = std::chrono::seconds{2};
     config.session_defaults.io.read_timeout = std::chrono::seconds{5};
@@ -306,7 +306,7 @@ void invalid_multicast_configuration_never_dials() {
 
     auto invalid_index = node_config({
         asio::ip::address_v4::loopback(), 9U});
-    invalid_index.session_defaults.node_index =
+    invalid_index.session_defaults.requested_node_index =
         net::max_session_node_index + 1U;
     NODE_SERVICE_CHECK(
         !net::NodeSessionService::valid_configuration(invalid_index));
@@ -501,7 +501,7 @@ void first_checkpoint_then_durable_permit_commit_end_to_end() {
     }));
     NODE_SERVICE_CHECK(
         duplicate.snapshot().last_failure
-        == net::NodeSessionServiceFailure::LeaseRejected);
+        == net::NodeSessionServiceFailure::MachineIdInUse);
     NODE_SERVICE_CHECK(duplicate.counters().connection_attempts > 1U);
     NODE_SERVICE_CHECK(duplicate.counters().reconnect_waits > 0U);
     const auto duplicate_attempts = duplicate.counters().connection_attempts;
@@ -581,7 +581,8 @@ void a_restarted_node_retries_an_old_lease_and_replaces_an_ahead_cursor() {
     net::DirectorSessionHub hub{durable};
     net::NodeSessionLeaseRegistry leases{2U};
     const net::NodeSessionIdentity identity{id(1U), id(10U), id(11U)};
-    NODE_SERVICE_CHECK(leases.claim(identity, id(99U)));
+    NODE_SERVICE_CHECK(leases.claim(identity, id(99U)) ==
+                       net::NodeLeaseClaim::Claimed);
     net::DurableDirectorFrameReleaseAuthority releases{durable};
     net::DirectorFrameBarrier barrier{genesis_cursor(), releases};
     net::DirectorSessionService director{director_config(), hub, durable, leases, &barrier};
@@ -597,7 +598,7 @@ void a_restarted_node_retries_an_old_lease_and_replaces_an_ahead_cursor() {
     // cursor; subsequent attempts encounter the old process's lease.
     NODE_SERVICE_CHECK(wait_until([&] {
         return service.snapshot().last_failure ==
-            net::NodeSessionServiceFailure::LeaseRejected &&
+            net::NodeSessionServiceFailure::MachineIdInUse &&
             service.counters().reconnect_waits >= 2U;
     }));
     NODE_SERVICE_CHECK(node.document().get(doc::NodeId{777U}) != nullptr);
@@ -617,6 +618,74 @@ void a_restarted_node_retries_an_old_lease_and_replaces_an_ahead_cursor() {
     director.stop();
 }
 
+// A quick restart after an unclean disconnect must outlast the Director
+// dropping the dead session, or the node faults on its own old lease.
+void the_lease_wait_outlasts_the_directors_dead_session_timeout() {
+    const net::NodeSessionServiceConfig node{};
+    const net::DirectorSessionServiceConfig director{};
+    NODE_SERVICE_CHECK(node.lease_rejection_timeout >
+                       director.heartbeat_interval +
+                           director.heartbeat_response_timeout);
+}
+
+// A machine with no card in use stands by: it keeps asking, never faults,
+// and joins as soon as the Director has a card for it.
+void a_standing_by_node_never_faults_and_joins_when_assigned() {
+    TempWal temporary;
+    auto log = open_log(temporary.path());
+    auto ledger = open_ledger(temporary.ledger_path(), log);
+    cmd::DirectorScheduler scheduler;
+    persist::DurableDirector durable{scheduler, log, ledger};
+    net::DirectorSessionHub hub{durable};
+    net::NodeSessionLeaseRegistry leases{2U};
+    net::DurableDirectorFrameReleaseAuthority releases{durable};
+    net::DirectorFrameBarrier barrier{genesis_cursor(), releases};
+    std::atomic_bool has_card{false};
+    std::atomic<std::uint32_t> asked{0U};
+    auto config = director_config();
+    config.session_defaults.assign_node =
+        [&](net::Id128 machine, mediaserver::core::u32) {
+            asked.fetch_add(1U);
+            if (!has_card.load() || machine != id(10U)) {
+                return net::NodeAssignment{};
+            }
+            return net::NodeAssignment{net::NodeAssignmentStatus::Assigned,
+                                       0x99ULL, 5U};
+        };
+    net::DirectorSessionService director{std::move(config), hub, durable,
+                                         leases, &barrier};
+    auto started = director.start();
+    NODE_SERVICE_CHECK(started);
+
+    cmd::NodeCommandBus node;
+    auto node_settings = node_config(started.value());
+    node_settings.session_defaults.requested_node_index =
+        net::no_requested_node_index;
+    node_settings.standby_retry_interval = std::chrono::milliseconds{20};
+    // Shorter than the wait below: standing by must not count toward it.
+    node_settings.lease_rejection_timeout = std::chrono::milliseconds{50};
+    net::NodeSessionService service{node_settings, node};
+    NODE_SERVICE_CHECK(service.start());
+    NODE_SERVICE_CHECK(wait_until([&] { return asked.load() >= 4U; }));
+    const auto standing = service.snapshot();
+    NODE_SERVICE_CHECK(standing.state != net::NodeSessionServiceState::Faulted);
+    NODE_SERVICE_CHECK(standing.last_failure ==
+                       net::NodeSessionServiceFailure::Standby);
+    NODE_SERVICE_CHECK(!standing.assignment.assigned());
+    NODE_SERVICE_CHECK(service.counters().terminal_failures == 0U);
+
+    has_card.store(true);
+    NODE_SERVICE_CHECK(wait_until([&] {
+        return service.snapshot().assignment.assigned();
+    }));
+    NODE_SERVICE_CHECK(service.snapshot().assignment ==
+                       (net::NodeAssignment{
+                           net::NodeAssignmentStatus::Assigned, 0x99ULL, 5U}));
+    NODE_SERVICE_CHECK(service.counters().terminal_failures == 0U);
+    service.stop();
+    director.stop();
+}
+
 } // namespace
 
 int main() {
@@ -631,6 +700,10 @@ int main() {
          &first_checkpoint_then_durable_permit_commit_end_to_end},
         {"restart overlap and authoritative rewind",
          &a_restarted_node_retries_an_old_lease_and_replaces_an_ahead_cursor},
+        {"lease wait outlasts the Director's dead-session timeout",
+         &the_lease_wait_outlasts_the_directors_dead_session_timeout},
+        {"a standing-by node never faults and joins when assigned",
+         &a_standing_by_node_never_faults_and_joins_when_assigned},
     };
     std::size_t passed = 0U;
     for (const auto& [name, test] : tests) {

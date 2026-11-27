@@ -288,10 +288,48 @@ void the_agent_provider_serves_the_render_log() {
     LOG_CHECK(log.detail.find("node-8.log") != std::string::npos);
 }
 
+// What the render process last heard from the Director, as the render-machine
+// window on the same machine reads it back.
+void the_node_assignment_state_round_trips_beside_the_log() {
+    TempDirectory temp;
+    using State = app::NodeAssignmentState;
+    // No file yet, and no folder at all, read as unknown.
+    LOG_CHECK(app::read_node_assignment_state(temp.path(), "node") ==
+              State::Unknown);
+    LOG_CHECK(!app::write_node_assignment_state({}, "node", State::Standby));
+    LOG_CHECK(app::read_node_assignment_state({}, "node") == State::Unknown);
+
+    for (const State state :
+         {State::Connecting, State::Standby, State::Assigned, State::Standby}) {
+        LOG_CHECK(app::write_node_assignment_state(temp.path(), "node", state));
+        LOG_CHECK(app::read_node_assignment_state(temp.path(), "node") ==
+                  state);
+    }
+    LOG_CHECK(app::node_assignment_state_file(temp.path(), "node") ==
+              temp.path() / "node.state");
+    // Each name has its own file: a demo agent's node-2 is not the render
+    // machine's node.
+    LOG_CHECK(app::read_node_assignment_state(temp.path(), "node-2") ==
+              State::Unknown);
+    // The temporary used for the replacement does not linger.
+    LOG_CHECK(!std::filesystem::exists(temp.path() / "node.state.tmp"));
+
+    // Anything else in the file is unknown, never a guess.
+    {
+        std::ofstream damaged{temp.path() / "node.state",
+                              std::ios::binary | std::ios::trunc};
+        damaged << "standbyx";
+    }
+    LOG_CHECK(app::read_node_assignment_state(temp.path(), "node") ==
+              State::Unknown);
+}
+
 } // namespace
 
 int main() {
     const std::vector<std::pair<const char*, void (*)()>> tests{
+        {"the node assignment state round-trips beside the log",
+         &the_node_assignment_state_round_trips_beside_the_log},
         {"names and paths are plain", &names_and_paths_are_plain},
         {"lines are timestamped after a run header",
          &lines_are_timestamped_after_a_run_header},

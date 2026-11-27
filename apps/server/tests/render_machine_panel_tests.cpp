@@ -84,9 +84,9 @@ struct Harness final {
     status.hostname = "RENDER-03";
     status.addresses = {"192.168.1.31"};
     status.agent_running = true;
-    status.node_index = 3U;
+    status.machine_id = "11112222333344445555666677778888";
     status.director = "192.168.1.20:45060";
-    status.control_port = 47'843U;
+    status.control_port = 47'840U;
     status.discovery = "udp/47839";
     status.process = net::ClusterProcessState::Running;
     status.firewall_supported = true;
@@ -111,7 +111,7 @@ void a_first_run_is_filled_in_with_the_keyboard_and_saved_with_enter() {
     // ADVANCED fields back to the address.
     static_cast<void>(harness.key(gui::Key::Tab));
     static_cast<void>(harness.type("45100"));
-    PANEL_CHECK(harness.panel.layout().node_index.width == 0.0F);
+    PANEL_CHECK(harness.panel.layout().control_port.width == 0.0F);
     static_cast<void>(harness.key(gui::Key::Tab));
     static_cast<void>(harness.type("pw"));
     static_cast<void>(harness.key(gui::Key::Tab));
@@ -119,13 +119,14 @@ void a_first_run_is_filled_in_with_the_keyboard_and_saved_with_enter() {
     PANEL_CHECK(harness.panel.form().director_address == "192.168.1.20");
     PANEL_CHECK(harness.panel.form().director_port == "45100");
 
-    // Unfolded, Tab goes on from the password into the node index.
+    // Unfolded, Tab goes on from the password into the control port. There
+    // is no node index to type: the editor's card for this machine decides.
     static_cast<void>(harness.click(harness.panel.layout().advanced));
-    PANEL_CHECK(harness.panel.layout().node_index.width > 0.0F);
+    PANEL_CHECK(harness.panel.layout().control_port.width > 0.0F);
     static_cast<void>(harness.click(harness.panel.layout().password));
     static_cast<void>(harness.key(gui::Key::Tab));
-    static_cast<void>(harness.type("3"));
-    PANEL_CHECK(harness.panel.form().node_index == "3");
+    static_cast<void>(harness.type("47850"));
+    PANEL_CHECK(harness.panel.form().control_port == "47850");
 
     PANEL_CHECK(harness.key(gui::Key::Enter) ==
                 app::RenderMachineAction::SaveAndStart);
@@ -133,7 +134,7 @@ void a_first_run_is_filled_in_with_the_keyboard_and_saved_with_enter() {
                                                       persist::Preferences{});
     PANEL_CHECK(saved);
     PANEL_CHECK(saved.value().render_machine_director == "192.168.1.20:45100");
-    PANEL_CHECK(saved.value().render_machine_node_index == 3U);
+    PANEL_CHECK(saved.value().render_machine_control_port == 47'850U);
 }
 
 void a_typed_password_is_marked_edited_and_clear_removes_a_stored_one() {
@@ -175,7 +176,6 @@ void the_save_button_saves_and_a_refusal_keeps_the_form_open() {
         harness.panel.form(), persist::Preferences{});
     PANEL_CHECK(automatic);
     PANEL_CHECK(automatic.value().render_machine_director == "auto");
-    PANEL_CHECK(automatic.value().render_machine_node_index == net::automatic_node_index);
     PANEL_CHECK(automatic.value().render_machine_show_id.empty());
     PANEL_CHECK(automatic.value().render_machine_node_id.size() == 32U);
     static_cast<void>(harness.click(harness.panel.layout().address));
@@ -211,6 +211,29 @@ void the_status_view_offers_the_controls_that_fit_the_process_state() {
 
     PANEL_CHECK(harness.click(harness.panel.layout().change) ==
                 app::RenderMachineAction::ChangeSettings);
+}
+
+void a_running_machine_with_no_card_says_it_is_standing_by() {
+    Harness harness;
+    harness.status = running_status();
+    harness.panel.show_status();
+    static_cast<void>(harness.frame());
+    PANEL_CHECK(harness.panel.layout().standing_by.width == 0.0F);
+
+    harness.status.standing_by = true;
+    static_cast<void>(harness.frame());
+    PANEL_CHECK(harness.panel.layout().standing_by.width > 0.0F);
+    PANEL_CHECK(harness.panel.layout().standing_by.height > 0.0F);
+    // It is still a running process: it can be stopped or restarted.
+    PANEL_CHECK(harness.click(harness.panel.layout().stop) ==
+                app::RenderMachineAction::StopProcess);
+    PANEL_CHECK(harness.panel.layout().restart.width > 0.0F);
+
+    // A state left behind by a process that has stopped is not shown.
+    harness.status.process = net::ClusterProcessState::Stopped;
+    static_cast<void>(harness.frame());
+    PANEL_CHECK(harness.panel.layout().standing_by.width == 0.0F);
+    PANEL_CHECK(harness.panel.layout().start.width > 0.0F);
 }
 
 void the_firewall_button_shows_only_while_a_rule_is_missing() {
@@ -301,7 +324,7 @@ void open_editor_is_offered_on_the_setup_form_and_the_status_view() {
                 app::RenderMachineAction::OpenEditor);
 }
 
-constexpr std::array<Case, 8U> cases{{
+constexpr std::array<Case, 9U> cases{{
     {"a first run is filled in with the keyboard and saved with Enter",
      &a_first_run_is_filled_in_with_the_keyboard_and_saved_with_enter},
     {"a typed password is marked edited and CLEAR removes a stored one",
@@ -310,6 +333,8 @@ constexpr std::array<Case, 8U> cases{{
      &the_save_button_saves_and_a_refusal_keeps_the_form_open},
     {"the status view offers the controls that fit the process state",
      &the_status_view_offers_the_controls_that_fit_the_process_state},
+    {"a running machine with no card says it is standing by",
+     &a_running_machine_with_no_card_says_it_is_standing_by},
     {"the firewall button shows only while a rule is missing",
      &the_firewall_button_shows_only_while_a_rule_is_missing},
     {"an agent that did not start offers to try again",

@@ -19,11 +19,15 @@ namespace mediaserver::net {
 
 // Version 11 adds the priority transport message an operator's stop, pause or
 // seek travels in ahead of the frame stream. All participants must upgrade
-// together.
-inline constexpr core::u16 current_session_format_version = 12U;
+// together. Version 13 takes the node index out of the hello: the Director
+// answers with the Render Server card bound to the node's machine ID, or puts
+// the node on standby.
+inline constexpr core::u16 current_session_format_version = 13U;
 inline constexpr core::u32 min_heartbeat_response_timeout_ms = 250U;
 inline constexpr core::u32 max_heartbeat_response_timeout_ms = 120'000U;
 inline constexpr core::u32 max_session_node_index = 4'095U;
+// A hello that asks for no particular output window: the Director decides.
+inline constexpr core::u32 no_requested_node_index = 0xffff'ffffU;
 inline constexpr std::size_t max_runtime_media_assets = 1'024U;
 
 struct Id128 final {
@@ -60,7 +64,12 @@ enum class RejectCode : core::u16 {
     CapacityExceeded = 5U,
     ProtocolError = 6U,
     ServerShutdown = 7U,
-    NodeLeaseRejected = 8U,
+    // Another live session holds this machine ID: a run that has not timed
+    // out yet, or a second PC with copied settings.
+    NodeIdInUse = 8U,
+    // No Render Server card in use is bound to this machine. Not a fault:
+    // the node waits and asks again.
+    NodeStandby = 9U,
 };
 
 enum class GoodbyeReason : core::u8 {
@@ -83,10 +92,10 @@ struct ClientHello final {
     Id128 show_id;
     Id128 node_id;
     Id128 incarnation;
-    // Runtime output identity. This is deliberately separate from node_id,
-    // whose ownership/lease semantics must remain stable across output-map
-    // rebinding.
-    core::u32 node_index{};
+    // A command-line launch with no card may ask for an output window.
+    // no_requested_node_index otherwise: the Director finds the card bound to
+    // node_id, and a request never overrides a card.
+    core::u32 requested_node_index{no_requested_node_index};
     // Zero means that this node has not yet observed a Director epoch.
     Id128 last_director_epoch;
     cmd::StreamCursor cursor;
@@ -105,6 +114,12 @@ struct ServerWelcome final {
     cmd::StreamCursor accepted_from;
     cmd::StreamCursor target;
     SessionLimits limits;
+    // The Render Server card (document node) this session renders for. Zero
+    // for a command-line launch that asked for an output window and has no
+    // card.
+    core::u64 render_server{};
+    // The output slot the Director chose for its runtime arrays.
+    core::u32 node_index{};
 
     bool operator==(const ServerWelcome&) const = default;
 };

@@ -47,9 +47,6 @@ constexpr std::array<std::byte, 8U> kPreferencesMagic{
 constexpr std::array<std::byte, 8U> kWorkspaceLayoutMagic{
     std::byte{'M'}, std::byte{'S'}, std::byte{'W'}, std::byte{'O'},
     std::byte{'R'}, std::byte{'K'}, std::byte{'0'}, std::byte{'1'}};
-constexpr std::array<std::byte, 8U> kNodeAssignmentsMagic{
-    std::byte{'M'}, std::byte{'S'}, std::byte{'N'}, std::byte{'O'},
-    std::byte{'D'}, std::byte{'E'}, std::byte{'0'}, std::byte{'1'}};
 
 // One preference value on disk: a one-byte key, a two-byte length, then UTF-8
 // bytes. An unknown key is skipped rather than rejected, so a settings file
@@ -70,6 +67,8 @@ enum class PreferenceKey : std::uint8_t {
     ProxyTranscodePriority = 13U,
     LifecyclePasswordKey = 14U,
     RenderMachineDirector = 15U,
+    // Retired: a render machine no longer stores a node index. Skipped when
+    // an older file has it; never written.
     RenderMachineNodeIndex = 16U,
     RenderMachineControlPort = 17U,
     RenderMachineShowId = 18U,
@@ -737,7 +736,6 @@ void put_preference(std::vector<std::byte> &payload, PreferenceKey key,
     bool seen_playback_trail_frames = false;
     bool seen_proxy_transcode_priority = false;
     bool seen_render_director = false;
-    bool seen_render_node_index = false;
     bool seen_render_control_port = false;
     bool seen_render_show_id = false;
     bool seen_render_node_id = false;
@@ -875,13 +873,6 @@ void put_preference(std::vector<std::byte> &payload, PreferenceKey key,
             seen_render_node_id = true;
             decoded.render_machine_node_id = utf8_from_bytes(value);
             break;
-        case PreferenceKey::RenderMachineNodeIndex:
-            if (seen_render_node_index ||
-                !decode_u32(value, decoded.render_machine_node_index)) {
-                return false;
-            }
-            seen_render_node_index = true;
-            break;
         case PreferenceKey::RenderMachineControlPort:
             if (seen_render_control_port ||
                 !decode_u32(value, decoded.render_machine_control_port)) {
@@ -1004,10 +995,6 @@ save_preferences_impl(const std::filesystem::path &preferences_file,
                    preferences.render_machine_director);
     put_preference(payload, PreferenceKey::RenderMachineNodeId,
                    preferences.render_machine_node_id);
-    if (preferences.render_machine_node_index != 0U) {
-        put_preference(payload, PreferenceKey::RenderMachineNodeIndex,
-                       preferences.render_machine_node_index);
-    }
     if (preferences.render_machine_control_port != 0U) {
         put_preference(payload, PreferenceKey::RenderMachineControlPort,
                        preferences.render_machine_control_port);
@@ -1419,23 +1406,6 @@ save_workspace_layout(const std::filesystem::path &layout_file,
     } catch (const std::filesystem::filesystem_error &error) {
         return WorkspaceLayoutSaveResult::failure(
             make_error(SettingsErrorCode::WriteFailed, error.code()));
-    }
-}
-
-NodeAssignmentsLoadResult load_node_assignments(const std::filesystem::path& file) {
-    try {
-        return load_workspace_layout_impl(file, kNodeAssignmentsMagic, 1U);
-    } catch (const std::exception&) {
-        return WorkspaceLayoutLoadResult::failure(make_error(SettingsErrorCode::ReadFailed));
-    }
-}
-
-NodeAssignmentsSaveResult save_node_assignments(
-    const std::filesystem::path& file, std::span<const std::byte> bytes) {
-    try {
-        return save_workspace_layout_impl(file, bytes, kNodeAssignmentsMagic, 1U);
-    } catch (const std::exception&) {
-        return WorkspaceLayoutSaveResult::failure(make_error(SettingsErrorCode::WriteFailed));
     }
 }
 

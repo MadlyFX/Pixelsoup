@@ -740,10 +740,10 @@ void a_render_server_is_marked_as_the_timelines_main_node() {
   static_cast<void>(harness.frame(card.x, card.y, true, map));
   static_cast<void>(harness.frame(card.x, card.y, false, map));
 
-  // Name, Host IP, Control and Node index rows start at y=57, 85, 113 and
-  // 140; the Timeline row with the checkbox is at y=167..190.
+  // Name, Host IP, Control, Machine and Show rows start at y=57, 85, 113,
+  // 140 and 167; the Timeline row with the checkbox is at y=194..217.
   constexpr float main_x = 800.0F;
-  constexpr float main_y = 178.0F;
+  constexpr float main_y = 205.0F;
   const auto click = [&]() {
     static_cast<void>(harness.frame(main_x, main_y, false, map));
     static_cast<void>(harness.frame(main_x, main_y, true, map));
@@ -870,8 +870,9 @@ void render_server_details_author_launch_geometry_and_not_control_targets() {
   map.devices.push_back(render);
   map.control =
       topology::HardwareControlSettings{doc::NodeId{90U}, 50'000U, true};
-  MAPPING_CHECK(topology::lifecycle_endpoint_for(map, map.devices[0U]) ==
-                std::optional<std::string>{"127.0.0.1:50003"});
+  // No manual address and no machine bound: there is nothing to reach, and
+  // the card's slot never turns into a port.
+  MAPPING_CHECK(!topology::lifecycle_endpoint_for(map, map.devices[0U]));
 
   const editor::IsometricProjection projection =
       editor::hardware_mapping_projection(HardwareHarness::bounds);
@@ -896,7 +897,7 @@ void render_server_details_author_launch_geometry_and_not_control_targets() {
 
   // The compact mode control cycles from legacy Inherit to an explicitly
   // persisted launch mode.
-  constexpr float window_mode_y = 247.0F;
+  constexpr float window_mode_y = 274.0F;
   static_cast<void>(harness.frame(field_x, window_mode_y, false, map));
   static_cast<void>(harness.frame(field_x, window_mode_y, true, map));
   const auto windowed = harness.frame(field_x, window_mode_y, false, map);
@@ -922,7 +923,7 @@ void render_server_details_author_launch_geometry_and_not_control_targets() {
 
   // Desktop coordinates are signed so a display left of the primary can be
   // authored without wrapping through an unsigned value.
-  constexpr float desktop_x_y = 292.0F;
+  constexpr float desktop_x_y = 319.0F;
   static_cast<void>(harness.frame(field_x, desktop_x_y, false, map));
   static_cast<void>(harness.frame(field_x, desktop_x_y, true, map));
   const auto moved_left =
@@ -939,7 +940,7 @@ void render_server_details_author_launch_geometry_and_not_control_targets() {
 
   // New values remain bounded to presenter limits, so scrubbing repairs the
   // retained legacy value instead of authoring another oversized value.
-  constexpr float width_y = 345.0F;
+  constexpr float width_y = 372.0F;
   static_cast<void>(harness.frame(field_x, width_y, false, map));
   static_cast<void>(harness.frame(field_x, width_y, true, map));
   const auto width_clamped =
@@ -953,7 +954,7 @@ void render_server_details_author_launch_geometry_and_not_control_targets() {
   MAPPING_CHECK(*width == topology::max_hardware_output_width);
   static_cast<void>(harness.frame(field_x + 10'000.0F, width_y, false, map));
 
-  constexpr float height_y = 372.0F;
+  constexpr float height_y = 399.0F;
   static_cast<void>(harness.frame(field_x, height_y, false, map));
   static_cast<void>(harness.frame(field_x, height_y, true, map));
   const auto height_clamped =
@@ -1016,7 +1017,7 @@ void output_deployment_is_created_by_wiring_and_remains_repairable() {
   topology::HardwareOutputBinding authored = created;
   authored.node = doc::NodeId{77U};
   map.output_bindings.push_back(authored);
-  constexpr float binding_row_y = 224.0F;
+  constexpr float binding_row_y = 251.0F;
   static_cast<void>(harness.runtime_frame(details_x, binding_row_y, false,
                                           map, two_outputs));
   static_cast<void>(harness.runtime_frame(details_x, binding_row_y, true,
@@ -1026,7 +1027,7 @@ void output_deployment_is_created_by_wiring_and_remains_repairable() {
 
   // The selected binding owns an exact feed field instead of inferring the
   // feed from display order.
-  constexpr float feed_y = 250.0F;
+  constexpr float feed_y = 277.0F;
   static_cast<void>(
       harness.runtime_frame(details_x, feed_y, false, map, two_outputs));
   static_cast<void>(
@@ -1042,9 +1043,9 @@ void output_deployment_is_created_by_wiring_and_remains_repairable() {
 
   // Precision belongs to this physical output; editing it preserves its target.
   for (const core::u32 depth : {10U, 16U, 8U}) {
-    static_cast<void>(harness.runtime_frame(details_x, 304.0F, false, map, two_outputs));
-    static_cast<void>(harness.runtime_frame(details_x, 304.0F, true, map, two_outputs));
-    const auto changed = harness.runtime_frame(details_x, 304.0F, false, map, two_outputs);
+    static_cast<void>(harness.runtime_frame(details_x, 331.0F, false, map, two_outputs));
+    static_cast<void>(harness.runtime_frame(details_x, 331.0F, true, map, two_outputs));
+    const auto changed = harness.runtime_frame(details_x, 331.0F, false, map, two_outputs);
     MAPPING_CHECK(changed.output_binding_edit.has_value());
     MAPPING_CHECK(changed.output_binding_edit->binding.output_bit_depth == depth);
     MAPPING_CHECK(changed.output_binding_edit->binding.target == authored.target);
@@ -1057,7 +1058,7 @@ void output_deployment_is_created_by_wiring_and_remains_repairable() {
   replacement.nodes[0U].video_outputs[0U] =
       two_outputs.nodes[0U].video_outputs[1U];
   // One Refresh row in hertz above it, where a rate and a divisor were.
-  constexpr float repair_y = 413.0F;
+  constexpr float repair_y = 440.0F;
   static_cast<void>(
       harness.runtime_frame(details_x, repair_y, false, map, replacement));
   static_cast<void>(
@@ -2482,16 +2483,22 @@ void project_replacement_clears_mapping_document_state() {
 }
 
 // Render machines found on the network: a strip over the bottom of the
-// canvas whose cards place a Render Server already describing the machine.
+// canvas whose cards place a Render Server bound to the machine, or bind the
+// machine to a card they are dropped on.
+topology::HardwareMachineId machine_id(core::u64 low) {
+  return topology::HardwareMachineId{0x5EED'0000'0000'0000ULL, low};
+}
+
 topology::HardwareDiscoveredMachine detected_machine(std::string hostname,
                                                      std::string address,
-                                                     core::u32 node_index,
+                                                     core::u64 id_low,
                                                      core::u32 control_port) {
   topology::HardwareDiscoveredMachine machine{};
   machine.hostname = std::move(hostname);
   machine.address = address;
   machine.addresses = {std::move(address)};
-  machine.node_index = node_index;
+  machine.machine_id = id_low == 0U ? topology::HardwareMachineId{}
+                                    : machine_id(id_low);
   machine.control_port = control_port;
   return machine;
 }
@@ -2508,7 +2515,7 @@ discovering(std::vector<topology::HardwareDiscoveredMachine> machines,
 }
 
 topology::HardwareDevice render_server_card(core::u64 node,
-                                            std::string address,
+                                            core::u64 bound_machine,
                                             core::u32 node_index,
                                             core::i32 grid_x = 0,
                                             core::i32 grid_y = 0) {
@@ -2516,8 +2523,10 @@ topology::HardwareDevice render_server_card(core::u64 node,
   device.node = doc::NodeId{node};
   device.kind = topology::HardwareDeviceKind::RenderServer;
   device.name = "Render Server";
-  device.address = std::move(address);
   device.node_index = node_index;
+  if (bound_machine != 0U) {
+    device.machine_id = machine_id(bound_machine);
+  }
   device.grid_x = grid_x;
   device.grid_y = grid_y;
   return device;
@@ -2531,10 +2540,11 @@ void a_detected_machine_drags_onto_the_map_already_configured() {
   const gui::Rect card = editor::hardware_discovered_card_bounds(
       HardwareHarness::bounds, runtime.discovery, 0U);
   MAPPING_CHECK(card.width > 0.0F);
+  // No card is bound to it yet: it waits for one.
   MAPPING_CHECK(editor::hardware_discovered_status_text(
                     empty, runtime.discovery,
-                    runtime.discovery.machines.front())
-                    .empty());
+                    runtime.discovery.machines.front()) ==
+                "Standing by: drag onto a card");
   const editor::IsoPoint drop = editor::project_isometric(
       editor::hardware_mapping_projection(HardwareHarness::bounds), 1, 1);
 
@@ -2552,9 +2562,10 @@ void a_detected_machine_drags_onto_the_map_already_configured() {
                 topology::HardwareDeviceKind::RenderServer);
   MAPPING_CHECK(released.place->grid_x == 1);
   MAPPING_CHECK(released.place->grid_y == 1);
+  // The new card is bound to the machine's ID, not to a node index.
   MAPPING_CHECK(released.place->machine ==
-                editor::HardwarePlaceMachine{"RENDER-02", "192.0.2.20", 2U});
-  // It listens where the map's control range already expects node 2.
+                (editor::HardwarePlaceMachine{"RENDER-02", "192.0.2.20",
+                                              machine_id(2U)}));
   MAPPING_CHECK(!released.control_port_edit.has_value());
 
   // Released anywhere but the map or its own card, nothing is placed.
@@ -2566,88 +2577,94 @@ void a_detected_machine_drags_onto_the_map_already_configured() {
   MAPPING_CHECK(!dropped_on_palette.place.has_value());
 }
 
-void a_click_adds_a_detected_machine_and_the_first_brings_its_port() {
+void a_detected_machine_dropped_on_a_card_binds_to_it() {
   HardwareHarness harness;
   topology::HardwareMap map{};
   map.control = topology::HardwareControlSettings{doc::NodeId{9U}, 47'840U, true};
-  // An operator machine occupies the origin, so the click finds the next cell.
-  topology::HardwareDevice desk{};
-  desk.node = doc::NodeId{3U};
-  desk.kind = topology::HardwareDeviceKind::OperatorMachine;
-  map.devices.push_back(desk);
+  // A card with no machine yet: the reflection wall's, waiting for today's
+  // spare.
+  map.devices.push_back(render_server_card(4U, 0U, 7U, 2, 2));
   const auto runtime =
-      discovering({detected_machine("STAGE-LEFT", "192.0.2.31", 1U, 47'900U)});
-  MAPPING_CHECK(editor::hardware_discovered_status_text(
-                    map, runtime.discovery,
-                    runtime.discovery.machines.front())
-                    .empty());
+      discovering({detected_machine("SPARE-1", "192.0.2.31", 31U, 47'840U)});
+  const gui::Rect card = editor::hardware_discovered_card_bounds(
+      HardwareHarness::bounds, runtime.discovery, 0U);
+  const gui::Rect target = editor::hardware_presented_device_bounds(
+      editor::hardware_mapping_projection(HardwareHarness::bounds), map,
+      map.devices.front(), runtime);
+  const float drop_x = target.x + target.width * 0.5F;
+  const float drop_y = target.y + target.height * 0.5F;
+  static_cast<void>(harness.runtime_frame(card.x + 30.0F, card.y + 20.0F,
+                                          false, map, runtime));
+  static_cast<void>(harness.runtime_frame(card.x + 30.0F, card.y + 20.0F,
+                                          true, map, runtime));
+  static_cast<void>(harness.runtime_frame(drop_x, drop_y, true, map, runtime));
+  const auto released =
+      harness.runtime_frame(drop_x, drop_y, false, map, runtime);
+  // One property edit on that card, and no second card.
+  MAPPING_CHECK(!released.place.has_value());
+  MAPPING_CHECK(released.property_edit.has_value());
+  MAPPING_CHECK(released.property_edit->device == doc::NodeId{4U});
+  MAPPING_CHECK(released.property_edit->property ==
+                topology::schema::machine_id);
+  MAPPING_CHECK(released.property_edit->value ==
+                doc::PropertyValue{topology::format_machine_id(machine_id(31U))});
+}
+
+void a_detected_machine_already_on_the_map_selects_its_card() {
+  HardwareHarness harness;
+  topology::HardwareMap map{};
+  map.devices.push_back(render_server_card(5U, 2U, 2U));
+  map.devices.push_back(render_server_card(6U, 0U, 0U, 6, 0));
+  const auto runtime = discovering(
+      {detected_machine("RENDER-02", "192.0.2.20", 2U, 47'842U),
+       detected_machine("OTHER", "192.0.2.50", 50U, 47'840U)});
+  // Found by machine ID, whatever address it answered from.
+  MAPPING_CHECK(editor::hardware_discovered_device(
+                    map, runtime.discovery.machines[0]) == &map.devices[0]);
+  MAPPING_CHECK(editor::hardware_discovered_device(
+                    map, runtime.discovery.machines[1]) == nullptr);
+
+  // A click (no drag) selects the card it is bound to.
   const gui::Rect card = editor::hardware_discovered_card_bounds(
       HardwareHarness::bounds, runtime.discovery, 0U);
   static_cast<void>(harness.runtime_frame(card.x + 30.0F, card.y + 20.0F,
                                           false, map, runtime));
   static_cast<void>(harness.runtime_frame(card.x + 30.0F, card.y + 20.0F,
                                           true, map, runtime));
-  const auto clicked = harness.runtime_frame(card.x + 31.0F, card.y + 20.0F,
-                                             false, map, runtime);
-  MAPPING_CHECK(clicked.place.has_value());
-  MAPPING_CHECK(clicked.place->machine ==
-                editor::HardwarePlaceMachine{"STAGE-LEFT", "192.0.2.31", 1U});
-  MAPPING_CHECK(clicked.place->grid_x != 0 || clicked.place->grid_y != 0);
-  // No Render Server depends on the range yet, so it moves to where this
-  // machine listens: 47900 for node 1.
-  MAPPING_CHECK(clicked.control_port_edit ==
-                editor::HardwareControlPortEdit{doc::NodeId{9U}, 47'899U});
-
-  // Once a Render Server is on the map the range is no longer the first
-  // machine's to move; the card says why it would not connect instead.
-  map.devices.push_back(render_server_card(4U, "192.0.2.40", 0U, 9, 9));
-  MAPPING_CHECK(editor::hardware_discovered_status_text(
-                    map, runtime.discovery,
-                    runtime.discovery.machines.front()) ==
-                "Listens on 47900, map uses 47841");
-}
-
-void a_detected_machine_already_on_the_map_selects_its_card() {
-  HardwareHarness harness;
-  topology::HardwareMap map{};
-  map.devices.push_back(render_server_card(5U, "192.0.2.20", 2U));
-  map.devices.push_back(render_server_card(6U, "", 0U, 6, 0));
-  auto local = detected_machine("THIS-PC", "192.0.2.50", 0U, 47'840U);
-  local.this_machine = true;
-  const auto runtime = discovering(
-      {detected_machine("RENDER-02", "192.0.2.20", 2U, 47'842U), local});
-  MAPPING_CHECK(editor::hardware_discovered_device(
-                    map, runtime.discovery.machines[0]) == &map.devices[0]);
-  // A blank address is this machine, whichever address it answered from.
-  MAPPING_CHECK(editor::hardware_discovered_device(
-                    map, runtime.discovery.machines[1]) == &map.devices[1]);
-  MAPPING_CHECK(editor::hardware_discovered_status_text(
-                    map, runtime.discovery, runtime.discovery.machines[0])
-                    .empty());
-
-  const gui::Rect card = editor::hardware_discovered_card_bounds(
-      HardwareHarness::bounds, runtime.discovery, 0U);
-  static_cast<void>(harness.runtime_frame(card.x + 30.0F, card.y + 20.0F,
-                                          false, map, runtime));
-  const auto pressed = harness.runtime_frame(card.x + 30.0F, card.y + 20.0F,
-                                             true, map, runtime);
-  MAPPING_CHECK(pressed.selection ==
-                editor::HardwareSelection{editor::HardwareSelectionKind::Device,
-                                          doc::NodeId{5U}});
   const auto released = harness.runtime_frame(card.x + 30.0F, card.y + 20.0F,
                                               false, map, runtime);
+  MAPPING_CHECK(released.selection ==
+                editor::HardwareSelection{editor::HardwareSelectionKind::Device,
+                                          doc::NodeId{5U}});
   MAPPING_CHECK(!released.place.has_value());
+  MAPPING_CHECK(!released.property_edit.has_value());
 }
 
 void detected_machines_say_why_they_would_not_connect() {
   topology::HardwareMap map{};
-  map.devices.push_back(render_server_card(5U, "192.0.2.99", 2U));
+  map.devices.push_back(render_server_card(5U, 2U, 2U));
   auto discovery = discovering({}).discovery;
-  const auto moved = detected_machine("RENDER-02", "192.0.2.20", 2U, 47'842U);
-  // The card for node 2 points elsewhere - perhaps an old address of this
-  // very machine. A click selects that card so it can be repaired.
-  MAPPING_CHECK(editor::hardware_discovered_status_text(map, discovery, moved) ==
-                "Node 2 used by 192.0.2.99");
+  const auto bound = detected_machine("RENDER-02", "192.0.2.20", 2U, 47'842U);
+  // Bound to a card no cable touches: it stands by until the card is wired
+  // and in use.
+  MAPPING_CHECK(editor::hardware_discovered_status_text(map, discovery, bound) ==
+                "Standing by: its card is not in use");
+  topology::HardwareOutputBinding output{};
+  output.node = doc::NodeId{50U};
+  output.render_server = doc::NodeId{5U};
+  output.target = topology::HardwareDisplayTargetKey{0x42U, 1U, 1U};
+  map.output_bindings.push_back(output);
+  MAPPING_CHECK(editor::hardware_discovered_status_text(map, discovery, bound)
+                    .empty());
+  map.devices.front().in_use = false;
+  MAPPING_CHECK(editor::hardware_discovered_status_text(map, discovery, bound) ==
+                "Standing by: its card is not in use");
+
+  // An agent that was never told its machine ID cannot be bound.
+  MAPPING_CHECK(editor::hardware_discovered_status_text(
+                    map, discovery,
+                    detected_machine("OLD", "192.0.2.9", 0U, 47'840U)) ==
+                "No machine ID: update this machine");
 
   auto unsecured = detected_machine("RENDER-03", "192.0.2.21", 3U, 47'843U);
   discovery.password_set = true;
@@ -2661,8 +2678,8 @@ void detected_machines_say_why_they_would_not_connect() {
                 "Needs the render node password");
   discovery.password_set = true;
   MAPPING_CHECK(editor::hardware_discovered_status_text(map, discovery,
-                                                        unsecured)
-                    .empty());
+                                                        unsecured) ==
+                "Standing by: drag onto a card");
 }
 
 void the_detection_strip_leaves_the_map_its_own_input() {
@@ -3278,8 +3295,8 @@ constexpr std::array<Case, 61U> cases{{
      &project_replacement_clears_mapping_document_state},
     {"a detected machine drags onto the map already configured",
      &a_detected_machine_drags_onto_the_map_already_configured},
-    {"a click adds a detected machine and the first brings its port",
-     &a_click_adds_a_detected_machine_and_the_first_brings_its_port},
+    {"a detected machine dropped on a card binds to it",
+     &a_detected_machine_dropped_on_a_card_binds_to_it},
     {"a detected machine already on the map selects its card",
      &a_detected_machine_already_on_the_map_selects_its_card},
     {"detected machines say why they would not connect",

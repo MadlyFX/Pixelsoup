@@ -19,9 +19,9 @@
   one - by any Pixelsoup on the network.
 
   The agent also answers discovery, so the editor's Hardware Map lists this
-  machine under DETECTED ON NETWORK - drag it onto the map and the Render
-  Server card is already filled in. The answer carries this machine's name,
-  node index, control port, and whether it has a password; never the password.
+  machine under DETECTED ON NETWORK - drag it onto a Render Server card to
+  bind the card to this machine. The answer carries this machine's name,
+  machine ID, control port, and whether it has a password; never the password.
 
   Windows Firewall must allow the agent's control port (TCP) and the discovery
   port (UDP 47839) inbound for the editor to find and control it. This script
@@ -54,9 +54,11 @@
   Director TCP port. Default 45060. Must match run-editor.ps1's -Port.
 
 .PARAMETER NodeIndex
-  Which slice of the wall this process drives, and the index entered in the
-  Director's Hardware Map Render Server card. Default 0. Use a distinct value
-  per render machine; the node identity is derived from it.
+  The output window this process asks for while no Render Server card is
+  bound to its machine (a project without cards, like the demos). Default 0.
+  Use a distinct value per render machine; the machine ID is derived from it.
+  Once the machine is dragged onto a card in Hardware Map, the card decides
+  what it draws.
 
 .PARAMETER Password
   The render node password set in the control machine's Preferences. Omit it
@@ -67,8 +69,8 @@
 
 .PARAMETER LifecyclePort
   TCP port the agent listens on for Output Monitor. Default 47840 + NodeIndex,
-  which is where the editor's Hardware Map looks for node N with the default
-  project control port.
+  so several agents can share one machine. Discovery tells the editor
+  whichever port it is.
 
 .PARAMETER DiscoveryPort
   UDP port the agent answers discovery on. Default 47839; 0 turns it off.
@@ -154,7 +156,8 @@ Assert-Id128 -Value $NodeId -Label 'NodeId'
 
 
 # The render process's own arguments. In agent mode these become
-# --lifecycle-child-arg values; the agent appends --node-index itself.
+# --lifecycle-child-arg values; the agent appends --node-index itself (the
+# window asked for while no card is bound to this machine).
 $childArgs = @(
     '--role=render,output'
     "--director-connect=${DirectorHost}:$Port"

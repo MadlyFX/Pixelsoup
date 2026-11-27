@@ -98,10 +98,16 @@ OutputDeployment resolve_output_deployment(
     OutputDeployment result{};
     result.node_index = options.node_index;
 
-    // Only a cabled card owns a node index. A parked alternative with the
-    // same index is ignored rather than making this output ambiguous.
-    const topology::RenderServerLookup owner =
-        topology::render_server_for_node(hardware, options.node_index);
+    // The card the Director assigned at hello, found by its document ID. A
+    // command-line launch with no card uses the active card owning its node
+    // index, if any; a parked alternative is ignored.
+    const NodeRenderServer owner = node_render_server(options, hardware);
+    if (owner.missing) {
+        result.issues.push_back(issue(
+            OutputDeploymentIssueCode::NoBoundDisplay, {}, {},
+            "this machine's Render Server card is gone or not in use"));
+        return result;
+    }
     if (owner.duplicate) {
         result.issues.push_back(issue(
             OutputDeploymentIssueCode::DuplicateRenderServer, {}, {},

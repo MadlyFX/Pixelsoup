@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,12 +26,20 @@ namespace mediaserver::app {
 // exactly this, so a machine set up either way behaves the same.
 struct LifecycleAgentConfig final {
     asio::ip::tcp::endpoint listen;
-    core::u32 node_index{};
+    // A command-line agent may fix the output window its render process asks
+    // for (--node-index), for a show with no Render Server card. A render
+    // machine leaves it empty: the Director assigns its card at hello, and
+    // the listener answers for whichever slot that card has.
+    std::optional<core::u32> node_index;
+    // The machine ID the render process says at hello, advertised by
+    // discovery so a card can be bound to this machine. Zero: not known.
+    net::Id128 machine_id{};
     // The lifecycle key, as net::lifecycle_key_from_password derives it.
     std::string secret;
     // An existing executable, as an absolute path.
     std::filesystem::path child;
-    // The render process's own arguments. The agent appends --node-index.
+    // The render process's own arguments. The agent appends --node-index
+    // only when node_index is set.
     std::vector<std::string> child_arguments;
     // Start the render process before accepting control requests.
     bool autostart{};

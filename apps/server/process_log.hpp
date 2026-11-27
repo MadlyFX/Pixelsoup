@@ -164,7 +164,36 @@ private:
 };
 
 // The log name of a role: "director", "node-<index>", "agent-<index>".
-[[nodiscard]] std::string node_process_log_name(core::u32 node_index);
-[[nodiscard]] std::string agent_process_log_name(core::u32 node_index);
+// "node-N" / "agent-N" for a command-line agent given a node index, plain
+// "node" / "agent" for a render machine, which has none.
+[[nodiscard]] std::string node_process_log_name(std::optional<core::u32> node_index);
+[[nodiscard]] std::string agent_process_log_name(std::optional<core::u32> node_index);
+
+// What a render process last heard from the Director about its card, kept
+// beside its log so the render-machine window on the same machine can show
+// "Standing by". Written only when it changes; never read on a frame path.
+enum class NodeAssignmentState : core::u8 {
+    // No file, or one this build does not recognise.
+    Unknown,
+    // Started; the Director has not answered yet.
+    Connecting,
+    // The Director answered: no Render Server card in use is bound here.
+    Standby,
+    // The Director named this machine's card; its outputs are open.
+    Assigned,
+};
+
+// <directory>/<name>.state. Empty when the directory is.
+[[nodiscard]] std::filesystem::path
+node_assignment_state_file(const std::filesystem::path& directory,
+                           std::string_view name);
+// Replaces the file whole (a temporary renamed over it), so a reader never
+// sees half a word. Returns whether it was written.
+bool write_node_assignment_state(const std::filesystem::path& directory,
+                                 std::string_view name,
+                                 NodeAssignmentState state) noexcept;
+[[nodiscard]] NodeAssignmentState
+read_node_assignment_state(const std::filesystem::path& directory,
+                           std::string_view name) noexcept;
 
 } // namespace mediaserver::app

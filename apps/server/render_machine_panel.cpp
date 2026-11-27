@@ -27,7 +27,6 @@ constexpr float button_height = 30.0F;
 
 const gui::UiId field_address = gui::ui_id("render-machine.address");
 const gui::UiId field_port = gui::ui_id("render-machine.port");
-const gui::UiId field_node = gui::ui_id("render-machine.node-index");
 const gui::UiId field_password = gui::ui_id("render-machine.password");
 const gui::UiId field_control = gui::ui_id("render-machine.control-port");
 const gui::UiId field_show = gui::ui_id("render-machine.show-id");
@@ -184,28 +183,13 @@ float fact(gui::UiContext& ctx, float x, float y, float width,
     return std::max(bottom, y + text_line) + 6.0F;
 }
 
-// The port a typed node index would get, for the control port placeholder.
-[[nodiscard]] std::string automatic_port_text(const std::string& node_index) {
-    std::uint32_t index{};
-    const char* const begin = node_index.data();
-    const char* const end = begin + node_index.size();
-    const auto parsed = std::from_chars(begin, end, index);
-    if (begin == end || parsed.ec != std::errc{} || parsed.ptr != end ||
-        index > persist::maximum_render_machine_node_index) {
-        return "automatic";
-    }
-    return std::to_string(render_machine_default_control_port(index)) +
-           " (automatic)";
-}
-
 } // namespace
 
 void RenderMachinePanel::open_setup(RenderMachineForm form, std::string message,
                                     bool can_cancel) {
     form_ = std::move(form);
     // Already-set advanced values are shown, so nothing pinned is hidden.
-    advanced_open_ = !form_.node_index.empty() ||
-                     !form_.control_port.empty() || !form_.show_id.empty();
+    advanced_open_ = !form_.control_port.empty() || !form_.show_id.empty();
     message_ = std::move(message);
     error_.reset();
     setup_open_ = true;
@@ -365,28 +349,18 @@ RenderMachinePanel::draw_setup(gui::UiContext& ctx, const gui::Rect& bounds,
         ctx.label(gui::Rect{x + 18.0F, y + 8.0F, width - 18.0F, text_line},
                   "ADVANCED", theme.text_muted);
         ctx.tooltip(layout_.advanced,
-                    "Node index, control port and show ID. All automatic; "
-                    "set them only to pin this machine to one editor or "
-                    "port");
+                    "Control port and show ID. Both automatic; set them "
+                    "only to pin this machine to one editor or port");
         y += 32.0F;
     }
     if (advanced_open_) {
-        ctx.label(gui::Rect{x, y, label_width, row_height}, "Node index",
-                  theme.text);
-        constexpr float index_width = 72.0F;
-        layout_.node_index = gui::Rect{field_x, y, index_width, row_height};
-        edited |= field(ctx, field_node, layout_.node_index, form_.node_index,
-                        "Auto");
-        ctx.tooltip(layout_.node_index,
-                    "Assigned by the editor; leave blank for automatic");
-        y += row_height + 10.0F;
-
         ctx.label(gui::Rect{x, y, label_width, row_height}, "Control port",
                   theme.text);
         layout_.control_port = gui::Rect{field_x, y, 140.0F, row_height};
         edited |= field(ctx, field_control, layout_.control_port,
                         form_.control_port,
-                        automatic_port_text(form_.node_index));
+                        std::to_string(render_machine_base_control_port) +
+                            " (automatic)");
         y += row_height + 10.0F;
         ctx.label(gui::Rect{x, y, label_width, row_height}, "Show ID",
                   theme.text);
@@ -394,7 +368,8 @@ RenderMachinePanel::draw_setup(gui::UiContext& ctx, const gui::Rect& bounds,
         edited |= field(ctx, field_show, layout_.show_id, form_.show_id,
                         "Automatic");
         ctx.tooltip(layout_.control_port,
-                    "Blank uses the assigned node's control port");
+                    "Blank uses 47840. Editors find whichever port this "
+                    "machine listens on");
         ctx.tooltip(layout_.show_id,
                     "Filters which editor this machine joins. Blank uses the "
                     "discovered editor's show");
@@ -409,11 +384,10 @@ RenderMachinePanel::draw_setup(gui::UiContext& ctx, const gui::Rect& bounds,
     end_content(ctx, bounds, y);
 
     // Tab and Shift+Tab walk the visible fields; Enter in any of them saves.
-    const std::array<std::pair<gui::UiId, const std::string*>, 6U> all{{
+    const std::array<std::pair<gui::UiId, const std::string*>, 5U> all{{
         {field_address, &form_.director_address},
         {field_port, &form_.director_port},
         {field_password, &form_.password},
-        {field_node, &form_.node_index},
         {field_control, &form_.control_port},
         {field_show, &form_.show_id},
     }};
@@ -473,9 +447,7 @@ RenderMachineAction
 RenderMachinePanel::draw_status(gui::UiContext& ctx, const gui::Rect& bounds,
                                 const RenderMachineStatus& status) {
     const gui::Theme& theme = ctx.theme();
-    header(ctx, bounds,
-           "RENDER MACHINE - NODE " + std::to_string(status.node_index),
-           status.hostname);
+    header(ctx, bounds, "RENDER MACHINE", status.hostname);
 
     const float x = bounds.x + margin;
     const float width = std::max(bounds.width - 2.0F * margin, 0.0F);
@@ -507,13 +479,24 @@ RenderMachinePanel::draw_status(gui::UiContext& ctx, const gui::Rect& bounds,
         y += button_height + 14.0F;
     } else {
         // The one line to read from across the room.
-        const gui::UiColor state_color = process_color(theme, status.process);
+        // Standing by is a waiting state, not a fault: caution, not warning.
+        const bool standing_by =
+            status.standing_by &&
+            status.process == net::ClusterProcessState::Running;
+        const gui::UiColor state_color =
+            standing_by ? theme.caution : process_color(theme, status.process);
         ctx.panel(gui::Rect{x, y + 8.0F, 10.0F, 10.0F}, state_color);
         ctx.label(gui::Rect{x + 18.0F, y, width - 18.0F, row_height},
-                  process_text(status.process), state_color);
+                  standing_by ? std::string_view{"STANDING BY"}
+                              : process_text(status.process),
+                  state_color);
         ctx.tooltip(gui::Rect{x, y, width - 100.0F, row_height},
-                    "Output Monitor in the editor on the control machine "
-                    "starts and stops it too");
+                    standing_by
+                        ? "The render process is running and connected, but "
+                          "no Render Server card in use is bound to this "
+                          "machine, so it opens no outputs"
+                        : "Output Monitor in the editor on the control "
+                          "machine starts and stops it too");
         constexpr float control_width = 84.0F;
         const float control_y = y - 2.0F;
         const bool running =
@@ -545,8 +528,26 @@ RenderMachinePanel::draw_status(gui::UiContext& ctx, const gui::Rect& bounds,
             y = paragraph(ctx, x + 18.0F, y, width - 18.0F,
                           status.process_message, theme.text_muted);
         }
+        if (standing_by) {
+            const float note_y = y;
+            y = paragraph(ctx, x + 18.0F, y, width - 18.0F,
+                          "No Render Server card in use is bound to this "
+                          "machine. In the editor's Hardware Map, drag it "
+                          "from Detected on network onto its card, or switch "
+                          "its card to In use.",
+                          theme.text_muted);
+            layout_.standing_by =
+                gui::Rect{x + 18.0F, note_y, width - 18.0F, y - note_y};
+        }
         y += 14.0F;
 
+        const float machine_id_y = y;
+        y = fact(ctx, x, y, width, "Machine ID", status.machine_id,
+                 theme.text);
+        ctx.tooltip(gui::Rect{x, machine_id_y, width, y - machine_id_y},
+                    "In the editor's Hardware Map, drag this machine from "
+                    "Detected on network onto a Render Server card. The "
+                    "card decides which outputs it drives");
         const float director_y = y;
         y = fact(ctx, x, y, width, "Control machine", status.director,
                  theme.text);
@@ -591,8 +592,8 @@ RenderMachinePanel::draw_status(gui::UiContext& ctx, const gui::Rect& bounds,
                  theme.text);
         ctx.tooltip(gui::Rect{x, machine_y, width, y - machine_y},
                     "In the editor's Hardware Map this machine is listed under "
-                    "DETECTED ON NETWORK. Drag it onto the map, or add a Render "
-                    "Server with this address and port.");
+                    "DETECTED ON NETWORK. Drag it onto a Render Server card, or "
+                    "onto the map for a new card.");
         y += 16.0F;
 
         if (status.firewall_supported) {

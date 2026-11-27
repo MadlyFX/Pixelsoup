@@ -283,7 +283,6 @@ void startup_returns_only_a_fully_valid_existing_project() {
     preferences.proxy_transcode_priority =
         persist::ProxyTranscodePriority::Balanced;
     preferences.render_machine_director = "10.20.0.10:45060";
-    preferences.render_machine_node_index = 3U;
     preferences.render_machine_node_id = "112233445566778899AABBCCDDEEFF00";
     preferences.render_machine_control_port = 47'900U;
     preferences.render_machine_show_id = "0000000000000001000000000000000B";
@@ -398,7 +397,6 @@ void render_machine_settings_round_trip_beside_the_editor_settings() {
     const auto loaded = persist::load_preferences(file);
     RECENT_CHECK(loaded);
     RECENT_CHECK(loaded.value() == render_only);
-    RECENT_CHECK(loaded.value().render_machine_node_index == 0U);
     RECENT_CHECK(loaded.value().render_machine_control_port == 0U);
     RECENT_CHECK(loaded.value().render_machine_show_id.empty());
     RECENT_CHECK(loaded.value().director_listen.empty());
@@ -415,18 +413,14 @@ void render_machine_settings_round_trip_beside_the_editor_settings() {
                  "192.168.1.20:45060");
     RECENT_CHECK(reloaded.value().director_listen == "0.0.0.0:45060");
 
-    // A node index the agent would refuse is refused here too, and the
-    // installed record is left as it was.
-    auto out_of_range = reloaded.value();
-    out_of_range.render_machine_node_index =
-        persist::maximum_render_machine_node_index + 1U;
-    const auto rejected_index = persist::save_preferences(file, out_of_range);
-    RECENT_CHECK(!rejected_index);
-    RECENT_CHECK(rejected_index.error().code ==
-                 persist::SettingsErrorCode::InvalidFormat);
+    // A port the agent would refuse is refused here too, and the installed
+    // record is left as it was.
     auto bad_port = reloaded.value();
     bad_port.render_machine_control_port = 65'536U;
-    RECENT_CHECK(!persist::save_preferences(file, bad_port));
+    const auto rejected_port = persist::save_preferences(file, bad_port);
+    RECENT_CHECK(!rejected_port);
+    RECENT_CHECK(rejected_port.error().code ==
+                 persist::SettingsErrorCode::InvalidFormat);
     const auto kept = persist::load_preferences(file);
     RECENT_CHECK(kept);
     RECENT_CHECK(kept.value() == reloaded.value());
@@ -435,7 +429,6 @@ void render_machine_settings_round_trip_beside_the_editor_settings() {
     // the editor's alone.
     auto forgotten = kept.value();
     forgotten.render_machine_director.clear();
-    forgotten.render_machine_node_index = 0U;
     RECENT_CHECK(persist::save_preferences(file, forgotten));
     const auto after = persist::load_preferences(file);
     RECENT_CHECK(after);

@@ -2,7 +2,6 @@
 
 #include <mediaserver/core/types.hpp>
 #include <mediaserver/net/session_protocol.hpp>
-#include <mediaserver/net/node_index_assignments.hpp>
 
 #include <array>
 #include <chrono>
@@ -22,8 +21,8 @@
 // Finding render machines and Directors on the local IPv4 network.
 //
 // A render machine's lifecycle agent answers a small UDP query on a
-// well-known port with where its control listener is, which node it
-// supervises, and whether it was given a password. The editor asks every
+// well-known port with where its control listener is, the machine ID its
+// render process uses, and whether it was given a password. The editor asks every
 // couple of seconds - by broadcast on each IPv4 interface, and on loopback -
 // and offers the machines that answered in the Hardware Map.
 // Directors answer queries of their own kind with the show listener and show
@@ -38,7 +37,7 @@
 // cannot be used to amplify traffic toward a third party.
 namespace mediaserver::net {
 
-// Just below the default lifecycle control range (47840 + node index).
+// Just below the default lifecycle control port (47840).
 inline constexpr std::uint16_t cluster_discovery_port = 47'839U;
 inline constexpr std::size_t cluster_discovery_datagram_bytes = 160U;
 inline constexpr std::size_t cluster_discovery_max_hostname_bytes = 63U;
@@ -48,11 +47,6 @@ enum class ClusterDiscoveryKind : std::uint8_t { RenderMachine, Director };
 struct ClusterDiscoveryQuery final {
     std::uint64_t nonce{};
     ClusterDiscoveryKind kind{ClusterDiscoveryKind::RenderMachine};
-    // Zero browses only. Enrollment targets a previously selected Director
-    // instance, so browsing several editors never consumes node slots.
-    Id128 node_id{};
-    core::u64 director_instance{};
-    core::u32 requested_node_index{automatic_node_index};
 
     bool operator==(const ClusterDiscoveryQuery&) const = default;
 };
@@ -63,7 +57,6 @@ struct ClusterDiscoveryAnswer final {
     // Random for each agent run, so one machine answering on several
     // interfaces is recognised as one machine.
     std::uint64_t instance{};
-    core::u32 node_index{};
     std::uint16_t control_port{};
     // The address the control listener is bound to. Unspecified when it
     // listens on every interface; the address the answer came from is then
@@ -74,8 +67,9 @@ struct ClusterDiscoveryAnswer final {
     std::string hostname;
     ClusterDiscoveryKind kind{ClusterDiscoveryKind::RenderMachine};
     Id128 show_id{};
-    Id128 enrolled_node_id{};
-    NodeAssignmentStatus assignment{NodeAssignmentStatus::None};
+    // A render machine's ID: what a Render Server card binds to and what its
+    // render process says at hello. Zero when the agent was not told one.
+    Id128 machine_id{};
 
     bool operator==(const ClusterDiscoveryAnswer&) const = default;
 };
@@ -113,7 +107,8 @@ struct LocalIpv4Interface final {
 struct ClusterDiscoveryResponderConfig final {
     asio::ip::udp::endpoint bind_endpoint{asio::ip::address_v4::any(),
                                           cluster_discovery_port};
-    core::u32 node_index{};
+    // The machine ID the supervised render process uses.
+    Id128 machine_id{};
     // The lifecycle listener as bound. One on IPv4 loopback answers only
     // queries from this machine, naming 127.0.0.1; one on a specific IPv6
     // address (::1 included) cannot be described and makes the configuration
@@ -126,7 +121,6 @@ struct ClusterDiscoveryResponderConfig final {
     core::u32 max_answers_per_second{64U};
     ClusterDiscoveryKind kind{ClusterDiscoveryKind::RenderMachine};
     Id128 show_id{};
-    std::shared_ptr<NodeIndexAssignments> node_assignments;
 };
 
 namespace detail {
@@ -166,9 +160,6 @@ struct ClusterDiscoveryBrowserConfig final {
     // and each interface's directed broadcast.
     std::vector<asio::ip::address_v4> targets;
     ClusterDiscoveryKind kind{ClusterDiscoveryKind::RenderMachine};
-    Id128 node_id{};
-    core::u64 director_instance{};
-    core::u32 requested_node_index{automatic_node_index};
 };
 
 struct ClusterDiscoveredMachine final {
@@ -180,15 +171,13 @@ struct ClusterDiscoveredMachine final {
     asio::ip::address_v4 address;
     // Every address it has recently answered from, in first-heard order.
     std::vector<asio::ip::address_v4> addresses;
-    core::u32 node_index{};
     std::uint16_t control_port{};
     bool password_set{};
     // It answered on loopback or from one of this machine's own addresses.
     bool this_machine{};
     Id128 show_id{};
     ClusterDiscoveryKind kind{ClusterDiscoveryKind::RenderMachine};
-    Id128 enrolled_node_id{};
-    NodeAssignmentStatus assignment{NodeAssignmentStatus::None};
+    Id128 machine_id{};
 
     bool operator==(const ClusterDiscoveredMachine&) const = default;
 };
@@ -197,7 +186,7 @@ struct ClusterDiscoverySnapshot final {
     bool running{};
     // Why the browser is not running, once it has failed to start.
     std::error_code error;
-    // Sorted by hostname, node index, then address.
+    // Sorted by hostname, machine ID, then address.
     std::vector<ClusterDiscoveredMachine> machines;
 
     bool operator==(const ClusterDiscoverySnapshot&) const = default;

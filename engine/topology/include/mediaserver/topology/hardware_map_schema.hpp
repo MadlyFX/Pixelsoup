@@ -27,6 +27,11 @@ inline constexpr std::string_view window_mode = "window_mode";
 inline constexpr std::string_view desktop_x = "desktop_x";
 inline constexpr std::string_view desktop_y = "desktop_y";
 inline constexpr std::string_view main_node = "main_node";
+// Render Server cards: the render machine bound to the card, as 32 hexadecimal
+// digits (absent or empty: none), and whether the card takes part in the show
+// today (absent: true).
+inline constexpr std::string_view machine_id = "machine_id";
+inline constexpr std::string_view in_use = "in_use";
 inline constexpr std::string_view protocol = "protocol";
 inline constexpr std::string_view generic_protocol = "generic";
 inline constexpr std::string_view novastar_coex_protocol = "novastar_coex";

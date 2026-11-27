@@ -2133,6 +2133,14 @@ public:
             return;
         }
         const auto body = packet.subspan(prefix_bytes);
+        // A render machine's agent has no node index of its own: it serves
+        // whichever slot the Director's card for it has, so a request is
+        // answered as the node it names. Every request kind carries the node
+        // index at the same offset, and the request is still authenticated.
+        const core::u32 owned_node_index =
+            config.node_index == any_lifecycle_node_index && body.size() >= 12U
+                ? get_u32(body, 8U)
+                : config.node_index;
         if (header_is(body, request_kind)) {
             ParsedRequest request{};
             if (!parse_request(packet, nonce, request)) {
@@ -2149,7 +2157,7 @@ public:
                 const ClusterLifecycleReply rejected{
                     ClusterLifecycleOutcome::Failed,
                     ClusterProcessState::Faulted,
-                    config.node_index,
+                    owned_node_index,
                     0U,
                     "authentication failed"};
                 static_cast<void>(stream.send(response_packet(
@@ -2159,13 +2167,13 @@ public:
             counters.authenticated_requests.fetch_add(
                 1U, std::memory_order_relaxed);
             ClusterLifecycleReply reply{};
-            if (request.node_index != config.node_index) {
+            if (request.node_index != owned_node_index) {
                 counters.config_mismatches.fetch_add(
                     1U, std::memory_order_relaxed);
                 reply = ClusterLifecycleReply{
                     ClusterLifecycleOutcome::ConfigMismatch,
                     ClusterProcessState::Faulted,
-                    config.node_index,
+                    owned_node_index,
                     0U,
                     "listener owns a different node index"};
             } else {
@@ -2173,7 +2181,7 @@ public:
                 // unrelated connections are serviced concurrently.
                 const std::lock_guard host_lock{host_mutex};
                 reply = host->apply(request.command);
-                reply.node_index = config.node_index;
+                reply.node_index = owned_node_index;
                 counters.completed_requests.fetch_add(
                     1U, std::memory_order_relaxed);
             }
@@ -2206,12 +2214,12 @@ public:
             counters.authenticated_requests.fetch_add(
                 1U, std::memory_order_relaxed);
             ClusterMachineInfo reply{};
-            if (request.node_index != config.node_index) {
+            if (request.node_index != owned_node_index) {
                 counters.config_mismatches.fetch_add(
                     1U, std::memory_order_relaxed);
-                reply = mismatch_machine_info(config.node_index);
+                reply = mismatch_machine_info(owned_node_index);
             } else if (machine_info == nullptr) {
-                reply = unavailable_machine_info(config.node_index);
+                reply = unavailable_machine_info(owned_node_index);
                 counters.completed_requests.fetch_add(
                     1U, std::memory_order_relaxed);
             } else {
@@ -2219,10 +2227,10 @@ public:
                 const auto sample = machine_info->snapshot();
                 reply = sample != nullptr
                     ? *sample
-                    : failed_machine_info(config.node_index,
+                    : failed_machine_info(owned_node_index,
                                           "machine inventory snapshot missing");
                 static_cast<void>(normalize_machine_info(reply,
-                                                         config.node_index));
+                                                         owned_node_index));
                 counters.completed_requests.fetch_add(
                     1U, std::memory_order_relaxed);
             }
@@ -2255,12 +2263,12 @@ public:
             counters.authenticated_requests.fetch_add(
                 1U, std::memory_order_relaxed);
             ClusterSyncStatus reply{};
-            if (request.node_index != config.node_index) {
+            if (request.node_index != owned_node_index) {
                 counters.config_mismatches.fetch_add(
                     1U, std::memory_order_relaxed);
-                reply = mismatch_sync_status(config.node_index);
+                reply = mismatch_sync_status(owned_node_index);
             } else if (sync_status == nullptr) {
-                reply = unavailable_sync_status(config.node_index);
+                reply = unavailable_sync_status(owned_node_index);
                 counters.completed_requests.fetch_add(
                     1U, std::memory_order_relaxed);
             } else {
@@ -2268,9 +2276,9 @@ public:
                 const auto sample = sync_status->snapshot();
                 reply = sample != nullptr
                     ? *sample
-                    : failed_sync_status(config.node_index,
+                    : failed_sync_status(owned_node_index,
                                          "sync status snapshot missing");
-                normalize_sync_status(reply, config.node_index);
+                normalize_sync_status(reply, owned_node_index);
                 counters.completed_requests.fetch_add(
                     1U, std::memory_order_relaxed);
             }
@@ -2304,7 +2312,7 @@ public:
             counters.authenticated_requests.fetch_add(
                 1U, std::memory_order_relaxed);
             ClusterNodeLog reply{};
-            if (request.node_index != config.node_index) {
+            if (request.node_index != owned_node_index) {
                 counters.config_mismatches.fetch_add(
                     1U, std::memory_order_relaxed);
                 reply.availability =
@@ -2321,12 +2329,12 @@ public:
                 std::unique_lock log_lock{node_log_mutex, std::try_to_lock};
                 reply = log_lock.owns_lock()
                     ? node_log->tail(request.max_lines)
-                    : failed_node_log(config.node_index,
+                    : failed_node_log(owned_node_index,
                                       "another log request is in progress");
                 counters.completed_requests.fetch_add(
                     1U, std::memory_order_relaxed);
             }
-            reply.node_index = config.node_index;
+            reply.node_index = owned_node_index;
             static_cast<void>(stream.send(node_log_response_packet(
                 config.shared_secret, std::move(reply), request.max_lines,
                 request.request_id, nonce)));
@@ -2361,8 +2369,8 @@ public:
             const std::stop_token readiness_stop =
                 asset_readiness_stop.get_token();
             ClusterAssetReadinessReply reply{};
-            reply.node_index = config.node_index;
-            if (request.node_index != config.node_index) {
+            reply.node_index = owned_node_index;
+            if (request.node_index != owned_node_index) {
                 counters.config_mismatches.fetch_add(
                     1U, std::memory_order_relaxed);
                 reply.availability = ClusterAssetReadinessAvailability::

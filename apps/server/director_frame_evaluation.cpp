@@ -10,6 +10,7 @@
 #include "playback_runtime.hpp"
 #include "project_assets.hpp"
 #include "proxy_playback.hpp"
+#include "render_server_directory.hpp"
 #include "tracked_camera_bridge.hpp"
 
 #include <mediaserver/assets/asset_registry.hpp>
@@ -591,6 +592,9 @@ void DirectorShowLoop::evaluate_feed_and_sync(DirectorTick &tick) {
             models.hardware_loaded = true;
         }
         hardware_map = models.hardware_model.evaluate();
+        if (options.render_servers != nullptr) {
+            options.render_servers->publish(hardware_map);
+        }
         // The manifest is a walk of the whole document. It is the same until
         // the document or the registry it is read against changes, so it is
         // collected then and not on every wake.

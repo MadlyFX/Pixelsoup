@@ -298,8 +298,7 @@ void HardwareMappingPanel::draw_stage(Frame &f) {
     } else if (drag_kind_ == DragKind::Discovered) {
       ghost.kind = topology::HardwareDeviceKind::RenderServer;
       ghost.name = discovered_drag_.hostname;
-      ghost.address = discovered_drag_.address;
-      ghost.node_index = discovered_drag_.node_index;
+      ghost.machine_id = discovered_drag_.machine_id;
     } else {
       ghost.kind = topology::HardwareDeviceKind::LedProcessor;
       ghost.protocol = discovered_processor_drag_.protocol;

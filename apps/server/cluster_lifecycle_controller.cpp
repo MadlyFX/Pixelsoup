@@ -34,7 +34,8 @@ using ContentStatus = editor::OutputMonitorState::Node::ContentStatus;
 // than assuming two differently-authored maps resolve identically.
 [[nodiscard]] core::u64 controller_deployment_digest(
     const topology::HardwareMap& map,
-    std::string_view shared_secret) {
+    std::string_view shared_secret,
+    std::span<const topology::DiscoveredRenderMachine> discovered) {
     core::u64 hash = core::fnv1a_offset;
     core::fnv1a_u64(hash, topology::digest(map));
     const bool secret_available = shared_secret.size() >= 32U &&
@@ -62,7 +63,8 @@ using ContentStatus = editor::OutputMonitorState::Node::ContentStatus;
                 ++duplicate_count;
             }
         }
-        const auto endpoint = topology::lifecycle_endpoint_for(map, device);
+        const auto endpoint =
+            topology::lifecycle_endpoint_for(map, device, discovered);
         const auto parsed = endpoint.has_value()
             ? net::parse_lifecycle_endpoint(*endpoint)
             : std::nullopt;
@@ -530,6 +532,9 @@ struct ControllerAssetReadinessWork final {
 
 class ClusterLifecycleControllerState final {
 public:
+    // Written and read on the show-loop thread, like config.shared_secret.
+    std::vector<topology::DiscoveredRenderMachine> discovered;
+
     ClusterLifecycleControllerState(
         ClusterLifecycleControllerConfig configured,
         ClusterLifecycleRequestFunction requester,
@@ -1453,6 +1458,12 @@ ClusterLifecycleController::ClusterLifecycleController(
 
 ClusterLifecycleController::~ClusterLifecycleController() = default;
 
+void ClusterLifecycleController::set_discovered_machines(
+    std::vector<topology::DiscoveredRenderMachine> machines) {
+    const std::lock_guard lock{state_->mutex};
+    state_->discovered = std::move(machines);
+}
+
 void ClusterLifecycleController::set_shared_secret(std::string secret) {
     {
         const std::lock_guard lock{state_->client_mutex};
@@ -1496,7 +1507,8 @@ void ClusterLifecycleController::sync(
     const ControllerManifest requested_manifest =
         controller_manifest(project_manifest);
     const core::u64 requested_deployment_digest =
-        controller_deployment_digest(map, state_->config.shared_secret);
+        controller_deployment_digest(map, state_->config.shared_secret,
+                                     state_->discovered);
     const auto now = std::chrono::steady_clock::now();
     std::unordered_map<core::u32, std::size_t> node_index_counts;
     for (const topology::HardwareDevice& device : map.devices) {
@@ -1582,7 +1594,7 @@ void ClusterLifecycleController::sync(
         const bool parked_changed = !inserted && entry.parked != parked;
         entry.parked = parked;
         const auto resolved_endpoint =
-            topology::lifecycle_endpoint_for(map, device);
+            topology::lifecycle_endpoint_for(map, device, state_->discovered);
         const std::string endpoint_text =
             resolved_endpoint.value_or(std::string{});
         const auto parsed = net::parse_lifecycle_endpoint(endpoint_text);
@@ -1656,16 +1668,28 @@ void ClusterLifecycleController::sync(
                 // when no password is set); only an embedding that passes a
                 // raw key of the wrong size lands here.
                 entry.detail = "the lifecycle key must be 32-256 bytes";
+            } else if (!parsed && device.address.empty() &&
+                       !device.machine_id.valid()) {
+                entry.status = Status::InvalidConfiguration;
+                entry.detail =
+                    "no machine is bound to this card: drag one from "
+                    "Detected on network onto it in Hardware Mapping";
+            } else if (!parsed && device.address.empty()) {
+                entry.status = Status::InvalidConfiguration;
+                entry.detail =
+                    "its machine is not found on the network: start it, or "
+                    "set its Host IP if it is on another subnet";
             } else if (!parsed) {
                 entry.status = Status::InvalidConfiguration;
                 entry.detail =
-                    "set a valid numeric Host IP and project Control port "
-                    "(1-61440) in Hardware Mapping";
+                    "set a valid numeric Host IP (or address:port) and "
+                    "project Control port in Hardware Mapping";
             } else {
                 entry.status = Status::DuplicateNodeIndex;
-                entry.detail = "CONFIG ERROR: node index " +
+                entry.detail = "CONFIG ERROR: two Render Server cards share "
+                               "output slot " +
                                std::to_string(device.node_index) +
-                               " is assigned to multiple Render Servers";
+                               "; remove one and place it again";
             }
             continue;
         }
@@ -2158,7 +2182,8 @@ bool ClusterLifecycleController::program_ready(
             controller_manifest(project_manifest);
         const core::u64 requested_deployment_digest =
             controller_deployment_digest(
-                projected_hardware_map, state_->config.shared_secret);
+                projected_hardware_map, state_->config.shared_secret,
+                state_->discovered);
         std::array<core::u32, topology::max_hardware_devices>
             required_node_indices{};
 

@@ -39,8 +39,8 @@ namespace {
 
 constexpr std::array<std::uint8_t, 4U> query_magic{'M', 'S', 'D', 'Q'};
 constexpr std::array<std::uint8_t, 4U> answer_magic{'M', 'S', 'D', 'A'};
-constexpr std::uint8_t protocol_version = 3U;
-constexpr std::size_t query_header_bytes = 44U;
+constexpr std::uint8_t protocol_version = 4U;
+constexpr std::size_t query_header_bytes = 16U;
 constexpr std::size_t answer_header_bytes = 68U;
 constexpr std::uint8_t password_flag = 0x01U;
 // Bounds how long stop() waits for a loop to notice.
@@ -168,10 +168,6 @@ encode_cluster_discovery_query(const ClusterDiscoveryQuery& query) noexcept {
     bytes[4] = protocol_version;
     bytes[5] = static_cast<std::uint8_t>(query.kind);
     put_u64(bytes.data() + 8U, query.nonce);
-    put_u64(bytes.data() + 16U, query.node_id.high);
-    put_u64(bytes.data() + 24U, query.node_id.low);
-    put_u64(bytes.data() + 32U, query.director_instance);
-    put_u32(bytes.data() + 40U, query.requested_node_index);
     return bytes;
 }
 
@@ -186,9 +182,7 @@ decode_cluster_discovery_query(std::span<const std::uint8_t> bytes) noexcept {
     }
     static_assert(query_header_bytes <= cluster_discovery_datagram_bytes);
     return ClusterDiscoveryQuery{get_u64(bytes.data() + 8U),
-                                 static_cast<ClusterDiscoveryKind>(bytes[5]),
-                                 {get_u64(bytes.data() + 16U), get_u64(bytes.data() + 24U)},
-                                 get_u64(bytes.data() + 32U), get_u32(bytes.data() + 40U)};
+                                 static_cast<ClusterDiscoveryKind>(bytes[5])};
 }
 
 std::vector<std::uint8_t>
@@ -202,15 +196,13 @@ encode_cluster_discovery_answer(const ClusterDiscoveryAnswer& answer) {
     bytes[7] = static_cast<std::uint8_t>(answer.kind);
     put_u64(bytes.data() + 8U, answer.nonce);
     put_u64(bytes.data() + 16U, answer.instance);
-    put_u32(bytes.data() + 24U, answer.node_index);
     put_u16(bytes.data() + 28U, answer.control_port);
-    bytes[30] = static_cast<std::uint8_t>(answer.assignment);
     const auto address = answer.control_address.to_bytes();
     std::copy(address.begin(), address.end(), bytes.begin() + 32);
     put_u64(bytes.data() + 36U, answer.show_id.high);
     put_u64(bytes.data() + 44U, answer.show_id.low);
-    put_u64(bytes.data() + 52U, answer.enrolled_node_id.high);
-    put_u64(bytes.data() + 60U, answer.enrolled_node_id.low);
+    put_u64(bytes.data() + 52U, answer.machine_id.high);
+    put_u64(bytes.data() + 60U, answer.machine_id.low);
     std::memcpy(bytes.data() + answer_header_bytes, hostname.data(),
                 hostname.size());
     return bytes;
@@ -221,8 +213,7 @@ decode_cluster_discovery_answer(std::span<const std::uint8_t> bytes) {
     if (bytes.size() < answer_header_bytes ||
         bytes.size() > cluster_discovery_datagram_bytes ||
         !std::equal(answer_magic.begin(), answer_magic.end(), bytes.begin()) ||
-        bytes[4] != protocol_version || bytes[7] > 1U ||
-        bytes[30] > static_cast<core::u8>(NodeAssignmentStatus::Unavailable)) {
+        bytes[4] != protocol_version || bytes[7] > 1U) {
         return std::nullopt;
     }
     const std::size_t hostname_bytes = bytes[6];
@@ -233,18 +224,11 @@ decode_cluster_discovery_answer(std::span<const std::uint8_t> bytes) {
     ClusterDiscoveryAnswer answer{};
     answer.kind = static_cast<ClusterDiscoveryKind>(bytes[7]);
     answer.show_id = {get_u64(bytes.data() + 36U), get_u64(bytes.data() + 44U)};
-    answer.enrolled_node_id = {get_u64(bytes.data() + 52U), get_u64(bytes.data() + 60U)};
-    answer.assignment = static_cast<NodeAssignmentStatus>(bytes[30]);
+    answer.machine_id = {get_u64(bytes.data() + 52U), get_u64(bytes.data() + 60U)};
     answer.password_set = (bytes[5] & password_flag) != 0U;
     answer.nonce = get_u64(bytes.data() + 8U);
     answer.instance = get_u64(bytes.data() + 16U);
-    answer.node_index = get_u32(bytes.data() + 24U);
     answer.control_port = get_u16(bytes.data() + 28U);
-    if ((answer.assignment == NodeAssignmentStatus::Assigned &&
-         (!answer.enrolled_node_id || answer.node_index > max_session_node_index)) ||
-        (answer.assignment != NodeAssignmentStatus::None && answer.kind != ClusterDiscoveryKind::Director)) {
-        return std::nullopt;
-    }
     asio::ip::address_v4::bytes_type address{};
     std::copy_n(bytes.begin() + 32, address.size(), address.begin());
     answer.control_address = asio::ip::address_v4{address};
@@ -403,16 +387,6 @@ public:
                 ++answered_in_window;
                 ClusterDiscoveryAnswer reply = answer;
                 reply.nonce = query->nonce;
-                if (query->node_id) {
-                    if (config.kind != ClusterDiscoveryKind::Director ||
-                        query->director_instance != answer.instance) continue;
-                    const auto assigned = config.node_assignments
-                        ? config.node_assignments->assign(query->node_id, query->requested_node_index)
-                        : NodeIndexAssignment{};
-                    reply.enrolled_node_id = query->node_id;
-                    reply.assignment = assigned.status;
-                    reply.node_index = assigned.index;
-                }
                 try {
                     const std::vector<std::uint8_t> bytes =
                         encode_cluster_discovery_answer(reply);
@@ -530,7 +504,6 @@ std::error_code ClusterDiscoveryResponder::start() {
     state_->answer = ClusterDiscoveryAnswer{
         0U,
         random_u64(),
-        state_->config.node_index,
         state_->config.control_endpoint.port(),
         control.address,
         state_->config.password_set,
@@ -538,7 +511,10 @@ std::error_code ClusterDiscoveryResponder::start() {
             ? cluster_discovery_hostname()
             : clean_hostname(state_->config.hostname),
         state_->config.kind,
-        state_->config.show_id};
+        state_->config.show_id,
+        state_->config.kind == ClusterDiscoveryKind::RenderMachine
+            ? state_->config.machine_id
+            : Id128{}};
     state_->stop_requested.store(false, std::memory_order_release);
     std::error_code error;
     const auto fail = [&](std::error_code reason) {
@@ -644,8 +620,7 @@ public:
                 }
             }
         }
-        const auto bytes = encode_cluster_discovery_query({nonce, config.kind,
-            config.node_id, config.director_instance, config.requested_node_index});
+        const auto bytes = encode_cluster_discovery_query({nonce, config.kind});
         for (const asio::ip::address_v4& target : targets) {
             std::error_code ignored;
             // A target with no route (no network yet) just finds nothing.
@@ -680,14 +655,10 @@ public:
                     nonces.end()) {
                 continue;
             }
-            if (answer->enrolled_node_id != config.node_id ||
-                (config.node_id && answer->instance != config.director_instance)) continue;
             const asio::ip::address_v4 from = sender.address().to_v4();
             auto entry = std::find_if(
                 entries.begin(), entries.end(), [&](const Entry& candidate) {
-                    return candidate.answer.instance == answer->instance &&
-                           (config.kind == ClusterDiscoveryKind::Director ||
-                            candidate.answer.node_index == answer->node_index);
+                    return candidate.answer.instance == answer->instance;
                 });
             if (entry == entries.end()) {
                 if (entries.size() >= 1'024U) {
@@ -727,13 +698,11 @@ public:
             ClusterDiscoveredMachine machine{};
             machine.instance = entry.answer.instance;
             machine.hostname = entry.answer.hostname;
-            machine.node_index = entry.answer.node_index;
             machine.control_port = entry.answer.control_port;
             machine.password_set = entry.answer.password_set;
             machine.show_id = entry.answer.show_id;
             machine.kind = entry.answer.kind;
-            machine.enrolled_node_id = entry.answer.enrolled_node_id;
-            machine.assignment = entry.answer.assignment;
+            machine.machine_id = entry.answer.machine_id;
             std::optional<asio::ip::address_v4> lan;
             for (const Heard& heard : entry.heard) {
                 machine.addresses.push_back(heard.address);
@@ -763,8 +732,11 @@ public:
                       if (left.hostname != right.hostname) {
                           return left.hostname < right.hostname;
                       }
-                      if (left.node_index != right.node_index) {
-                          return left.node_index < right.node_index;
+                      if (left.machine_id.high != right.machine_id.high) {
+                          return left.machine_id.high < right.machine_id.high;
+                      }
+                      if (left.machine_id.low != right.machine_id.low) {
+                          return left.machine_id.low < right.machine_id.low;
                       }
                       if (left.address != right.address) {
                           return left.address < right.address;

@@ -155,24 +155,7 @@ hardware_discovered_card_bounds(const gui::Rect &bounds,
 const topology::HardwareDevice *
 hardware_discovered_device(const topology::HardwareMap &map,
                            const topology::HardwareDiscoveredMachine &machine) noexcept {
-  for (const topology::HardwareDevice &device : map.devices) {
-    if (device.kind != topology::HardwareDeviceKind::RenderServer ||
-        device.node_index != machine.node_index) {
-      continue;
-    }
-    if (local_address(device.address)) {
-      if (machine.this_machine) {
-        return &device;
-      }
-      continue;
-    }
-    if (device.address == machine.address ||
-        std::find(machine.addresses.begin(), machine.addresses.end(),
-                  device.address) != machine.addresses.end()) {
-      return &device;
-    }
-  }
-  return nullptr;
+  return topology::render_server_for_machine(map, machine.machine_id);
 }
 
 std::string

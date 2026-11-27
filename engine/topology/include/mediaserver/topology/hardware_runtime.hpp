@@ -253,7 +253,9 @@ struct HardwareDiscoveredMachine final {
   std::string address;
   // Every address it has recently answered from, for recognising its card.
   std::vector<std::string> addresses;
-  core::u32 node_index{};
+  // What a Render Server card binds to. Zero: the agent was not told one,
+  // so it cannot be bound.
+  HardwareMachineId machine_id{};
   // The TCP port its lifecycle agent listens on.
   core::u32 control_port{};
   bool password_set{};

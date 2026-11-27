@@ -1,8 +1,11 @@
 #include <mediaserver/net/resume_session.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstdio>
 #include <limits>
+#include <mutex>
 #include <new>
 #include <span>
 #include <stdexcept>
@@ -462,6 +465,47 @@ struct DecodedFrame final {
     };
 }
 
+// A standing-by machine asks again every couple of seconds for as long as it
+// waits. Its refusal is logged when it starts and then once a minute, so the
+// Director log says it is there without a line per retry. Bounded: the
+// oldest entry is reused once every slot is taken.
+[[nodiscard]] bool standby_worth_logging(Id128 machine) noexcept {
+    struct Entry final {
+        Id128 machine{};
+        std::chrono::steady_clock::time_point logged{};
+    };
+    static std::mutex mutex;
+    static std::array<Entry, 64U> entries{};
+    const auto now = std::chrono::steady_clock::now();
+    const std::lock_guard lock{mutex};
+    Entry* oldest = &entries.front();
+    for (Entry& entry : entries) {
+        if (entry.machine == machine) {
+            if (now - entry.logged < std::chrono::minutes{1}) {
+                return false;
+            }
+            entry.logged = now;
+            return true;
+        }
+        if (entry.logged < oldest->logged) {
+            oldest = &entry;
+        }
+    }
+    *oldest = Entry{machine, now};
+    return true;
+}
+
+// Every refusal the Director sends is logged with its cause, so the node log
+// and the Director log both say why a render machine was turned away.
+void log_session_refusal(const ClientHello& hello, const char* reason) noexcept {
+    std::fprintf(stderr,
+                 "director: node session refused for machine %016llx%016llx: %s\n",
+                 static_cast<unsigned long long>(hello.node_id.high),
+                 static_cast<unsigned long long>(hello.node_id.low),
+                 reason);
+    std::fflush(stderr);
+}
+
 } // namespace
 
 NodeSessionLeaseRegistry::NodeSessionLeaseRegistry(std::size_t max_sessions)
@@ -469,18 +513,15 @@ NodeSessionLeaseRegistry::NodeSessionLeaseRegistry(std::size_t max_sessions)
     leases_.reserve(max_sessions_);
 }
 
-bool NodeSessionLeaseRegistry::claim(
+NodeLeaseClaim NodeSessionLeaseRegistry::claim(
     const NodeSessionIdentity& identity,
     Id128 session_id) noexcept {
     if (!identity.show_id || !identity.node_id || !identity.incarnation
         || !session_id) {
-        return false;
+        return NodeLeaseClaim::Invalid;
     }
 
     const std::lock_guard lock{mutex_};
-    if (leases_.size() >= max_sessions_) {
-        return false;
-    }
     const auto conflict = std::find_if(
         leases_.begin(),
         leases_.end(),
@@ -491,16 +532,19 @@ bool NodeSessionLeaseRegistry::claim(
             return same_logical_node || lease.session_id == session_id;
         });
     if (conflict != leases_.end()) {
-        return false;
+        return NodeLeaseClaim::InUse;
+    }
+    if (leases_.size() >= max_sessions_) {
+        return NodeLeaseClaim::Full;
     }
     try {
         leases_.push_back(Lease{identity, session_id});
     } catch (const std::bad_alloc&) {
-        return false;
+        return NodeLeaseClaim::Full;
     } catch (const std::length_error&) {
-        return false;
+        return NodeLeaseClaim::Full;
     }
-    return true;
+    return NodeLeaseClaim::Claimed;
 }
 
 void NodeSessionLeaseRegistry::release(
@@ -684,17 +728,56 @@ DirectorResumeSession::resume_impl(
         hello->node_id,
         hello->incarnation,
     };
-    if ((config_.node_assignments && config_.node_assignments->assign(
-             hello->node_id, hello->node_index).status != NodeAssignmentStatus::Assigned) ||
-        !lease_authority_->claim(identity, config_.session_id)) {
+    // The card comes from the sealed document, found by machine ID. A node
+    // with no card in use stands by; that is not a fault on either side.
+    const NodeAssignment assignment = config_.assign_node
+        ? config_.assign_node(hello->node_id, hello->requested_node_index)
+        : unmanaged_node_assignment(hello->requested_node_index);
+    if (!assignment.assigned()) {
+        if (standby_worth_logging(hello->node_id)) {
+            log_session_refusal(*hello,
+                                "standing by: no Render Server card in use is "
+                                "bound to this machine");
+        }
         return reject(
-            RejectCode::NodeLeaseRejected,
-            SessionProtocolErrorCode::NodeLeaseRejected);
+            RejectCode::NodeStandby,
+            SessionProtocolErrorCode::NodeStandby);
+    }
+    if (assignment.node_index > max_session_node_index) {
+        log_session_refusal(*hello, "its card's output slot is out of range");
+        return reject(
+            RejectCode::ProtocolError,
+            SessionProtocolErrorCode::InvalidConfiguration);
+    }
+    switch (lease_authority_->claim(identity, config_.session_id)) {
+    case NodeLeaseClaim::Claimed:
+        break;
+    case NodeLeaseClaim::InUse:
+        log_session_refusal(*hello,
+                            "another session holds this machine ID (an "
+                            "earlier run that has not timed out yet, or a "
+                            "second PC with copied settings)");
+        return reject(
+            RejectCode::NodeIdInUse,
+            SessionProtocolErrorCode::NodeIdInUse);
+    case NodeLeaseClaim::Full:
+        log_session_refusal(*hello, "every node session is taken");
+        return reject(
+            RejectCode::CapacityExceeded,
+            SessionProtocolErrorCode::InvalidConfiguration);
+    case NodeLeaseClaim::Invalid:
+    default:
+        log_session_refusal(*hello, "its identity is incomplete");
+        return reject(
+            RejectCode::ProtocolError,
+            SessionProtocolErrorCode::InvalidConfiguration);
     }
     {
         const std::lock_guard lock{lease_mutex_};
         peer_identity_ = identity;
-        peer_node_index_ = hello->node_index;
+        peer_node_index_ = assignment.node_index;
+        peer_render_server_ = assignment.render_server;
+        peer_requested_node_index_ = hello->requested_node_index;
     }
     lease_guard.armed = true;
 
@@ -845,6 +928,8 @@ DirectorResumeSession::resume_impl(
             accepted_from,
             target,
             negotiated_limits_,
+            assignment.render_server,
+            assignment.node_index,
         }},
         config_.codec_limits);
     if (!welcomed) {
@@ -1691,6 +1776,44 @@ DirectorResumeSession::peer_node_index() const noexcept {
     return peer_node_index_;
 }
 
+core::u64 DirectorResumeSession::peer_render_server() const noexcept {
+    const std::lock_guard lock{lease_mutex_};
+    return peer_render_server_;
+}
+
+bool DirectorResumeSession::assignment_current() const {
+    if (!config_.assign_node) {
+        return true;
+    }
+    Id128 machine{};
+    core::u32 requested{};
+    NodeAssignment held{};
+    {
+        const std::lock_guard lock{lease_mutex_};
+        if (!peer_identity_ || !peer_node_index_) {
+            return false;
+        }
+        machine = peer_identity_->node_id;
+        requested = peer_requested_node_index_;
+        held = NodeAssignment{NodeAssignmentStatus::Assigned,
+                              peer_render_server_, *peer_node_index_};
+    }
+    const NodeAssignment now = config_.assign_node(machine, requested);
+    if (now == held) {
+        return true;
+    }
+    std::fprintf(stderr,
+                 "director: node session for machine %016llx%016llx ended: "
+                 "%s\n",
+                 static_cast<unsigned long long>(machine.high),
+                 static_cast<unsigned long long>(machine.low),
+                 now.assigned() ? "its machine is bound to a different card"
+                                : "its card is switched off or bound to "
+                                  "another machine");
+    std::fflush(stderr);
+    return false;
+}
+
 std::size_t DirectorResumeSession::outstanding_frames() const noexcept {
     const std::lock_guard lock{acknowledgement_mutex_};
     return outstanding_frames_.size();
@@ -1732,6 +1855,7 @@ void DirectorResumeSession::release_lease() noexcept {
     lease_authority_->release(*peer_identity_, config_.session_id);
     peer_identity_.reset();
     peer_node_index_.reset();
+    peer_render_server_ = 0U;
 }
 
 NodeResumeSession::NodeResumeSession(
@@ -1758,7 +1882,8 @@ core::Result<ResumeReport, ResumeSessionError> NodeResumeSession::resume() {
             protocol_failure(SessionProtocolErrorCode::WrongState));
     }
     if (!config_.show_id || !config_.node_id || !config_.incarnation
-        || config_.node_index > max_session_node_index
+        || (config_.requested_node_index > max_session_node_index
+            && config_.requested_node_index != no_requested_node_index)
         || !valid_cursor(node_->cursor())
         || !valid_limits(config_.limits, config_.codec_limits, config_.wire_limits)
         || !valid_io_policy(config_.io, config_.codec_limits)) {
@@ -1776,7 +1901,7 @@ core::Result<ResumeReport, ResumeSessionError> NodeResumeSession::resume() {
             config_.show_id,
             config_.node_id,
             config_.incarnation,
-            config_.node_index,
+            config_.requested_node_index,
             config_.last_director_epoch,
             requested,
             config_.force_checkpoint || node_->needs_resync(),
@@ -1860,6 +1985,11 @@ core::Result<ResumeReport, ResumeSessionError> NodeResumeSession::resume() {
 
     session_id_ = welcome->session_id;
     director_epoch_ = welcome->director_epoch;
+    assignment_ = NodeAssignment{
+        NodeAssignmentStatus::Assigned,
+        welcome->render_server,
+        welcome->node_index,
+    };
     negotiated_limits_ = welcome->limits;
     delivered_cursor_ = requested;
     target_cursor_ = welcome->target;

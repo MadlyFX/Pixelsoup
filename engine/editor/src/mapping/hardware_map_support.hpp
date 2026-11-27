@@ -109,6 +109,10 @@ struct HardwareDevicePresentation final {
   const topology::HardwareProcessorNode *processor{};
   // A Render Server no cable touches: kept on the map, not in the show.
   bool parked{};
+  // A Render Server switched out of use: wired, but not in today's show.
+  bool out_of_use{};
+  // A Render Server bound to no render machine.
+  bool no_machine{};
 
   [[nodiscard]] const PresentedHardwarePort *
   find(core::u8 index) const noexcept {
@@ -411,21 +415,14 @@ enum class DiscoveredTone : core::u8 {
 struct DiscoveredStatus final {
   std::string text;
   DiscoveredTone tone{DiscoveredTone::Add};
-  // What a click selects instead of adding another card: the machine's own
-  // card, or the one already using its node index.
+  // What a click selects instead of adding another card: the card the
+  // machine is bound to.
   const topology::HardwareDevice *existing{};
 };
 
 [[nodiscard]] bool local_address(std::string_view address) noexcept;
 
 [[nodiscard]] bool has_render_server(const topology::HardwareMap &map) noexcept;
-
-// With no Render Server on the map yet nothing depends on the project's
-// control range, so the first machine placed may move it to where that
-// machine actually listens.
-[[nodiscard]] std::optional<core::u32>
-adopted_control_base(const topology::HardwareMap &map,
-                     const topology::HardwareDiscoveredMachine &machine) noexcept;
 
 [[nodiscard]] DiscoveredStatus
 discovered_status(const topology::HardwareMap &map,

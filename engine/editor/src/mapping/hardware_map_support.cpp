@@ -78,6 +78,12 @@ runtime_is_current(const topology::HardwareRuntimeNode *runtime) noexcept {
   presentation.parked =
       device.kind == topology::HardwareDeviceKind::RenderServer &&
       !topology::render_server_active(map, device);
+  presentation.out_of_use =
+      device.kind == topology::HardwareDeviceKind::RenderServer &&
+      !device.in_use;
+  presentation.no_machine =
+      device.kind == topology::HardwareDeviceKind::RenderServer &&
+      !device.machine_id.valid();
   const auto append = [&](topology::HardwarePort port,
                           const topology::HardwareVideoOutput *output,
                           RuntimePortState runtime_state) {
@@ -584,8 +590,14 @@ runtime_output_status(const HardwareDevicePresentation &presentation) {
 [[nodiscard]] std::string
 runtime_card_status(const HardwareDevicePresentation &presentation) {
   const topology::HardwareRuntimeNode *const runtime = presentation.runtime;
+  if (presentation.out_of_use) {
+    return "Not in use | kept on the map | not in show";
+  }
   if (presentation.parked) {
     return "Parked | not cabled | not in show";
+  }
+  if (presentation.no_machine && runtime == nullptr) {
+    return "No machine | drag one here from Detected on network";
   }
   if (runtime == nullptr ||
       runtime->reachability ==
@@ -1091,44 +1103,21 @@ link_into(const topology::HardwareMap &map,
                      });
 }
 
-[[nodiscard]] std::optional<core::u32>
-adopted_control_base(const topology::HardwareMap &map,
-                     const topology::HardwareDiscoveredMachine &machine) noexcept {
-  if (has_render_server(map) ||
-      machine.control_port == map.control.base_port + machine.node_index ||
-      machine.control_port <= machine.node_index) {
-    return std::nullopt;
-  }
-  const core::u32 base = machine.control_port - machine.node_index;
-  if (base > topology::max_hardware_control_base_port) {
-    return std::nullopt;
-  }
-  return base;
-}
-
 [[nodiscard]] DiscoveredStatus
 discovered_status(const topology::HardwareMap &map,
                   const topology::HardwareDiscovery &discovery,
                   const topology::HardwareDiscoveredMachine &machine) {
+  if (!machine.machine_id.valid()) {
+    return {"No machine ID: update this machine", DiscoveredTone::Warning,
+            nullptr};
+  }
   if (const topology::HardwareDevice *const placed =
           hardware_discovered_device(map, machine)) {
-    return {{}, DiscoveredTone::OnMap, placed};
-  }
-  for (const topology::HardwareDevice &device : map.devices) {
-    if (device.kind == topology::HardwareDeviceKind::RenderServer &&
-        device.node_index == machine.node_index) {
-      return {"Node " + std::to_string(machine.node_index) + " used by " +
-                  (device.address.empty() ? std::string{"Local"}
-                                          : device.address),
-              DiscoveredTone::Warning, &device};
-    }
-  }
-  const core::u32 expected = map.control.base_port + machine.node_index;
-  if (machine.control_port != expected &&
-      !adopted_control_base(map, machine).has_value()) {
-    return {"Listens on " + std::to_string(machine.control_port) +
-                ", map uses " + std::to_string(expected),
-            DiscoveredTone::Warning, nullptr};
+    // Bound to a card. It renders only while that card is in the show.
+    return {topology::render_server_active(map, *placed)
+                ? std::string{}
+                : std::string{"Standing by: its card is not in use"},
+            DiscoveredTone::OnMap, placed};
   }
   if (discovery.password_set && !machine.password_set) {
     return {"No password set on it", DiscoveredTone::Warning, nullptr};
@@ -1137,7 +1126,8 @@ discovered_status(const topology::HardwareMap &map,
     return {"Needs the render node password", DiscoveredTone::Warning,
             nullptr};
   }
-  return {{}, DiscoveredTone::Add, nullptr};
+  // No card is bound to it: it waits until it is dragged onto one.
+  return {"Standing by: drag onto a card", DiscoveredTone::Add, nullptr};
 }
 
 [[nodiscard]] const topology::HardwareDevice *
@@ -1180,8 +1170,9 @@ discovered_key(const topology::HardwareDiscoveredMachine &machine) noexcept {
     add(static_cast<core::u8>(character));
   }
   add(0U);
-  for (int shift = 0; shift < 32; shift += 8) {
-    add(static_cast<core::u8>(machine.node_index >> shift));
+  for (int shift = 0; shift < 64; shift += 8) {
+    add(static_cast<core::u8>(machine.machine_id.high >> shift));
+    add(static_cast<core::u8>(machine.machine_id.low >> shift));
   }
   return hash;
 }

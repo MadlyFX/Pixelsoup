@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <utility>
 
 namespace mediaserver::topology {
 namespace {
@@ -180,30 +181,133 @@ parse_display_adapter_id(std::string_view encoded) noexcept {
   return result == 0U ? std::nullopt : std::optional<core::u64>{result};
 }
 
+std::string format_machine_id(HardwareMachineId id) {
+  constexpr std::string_view digits{"0123456789ABCDEF"};
+  std::string text(32U, '0');
+  for (std::size_t index = 0U; index < 16U; ++index) {
+    text[15U - index] =
+        digits[static_cast<std::size_t>((id.high >> (index * 4U)) & 0xfU)];
+    text[31U - index] =
+        digits[static_cast<std::size_t>((id.low >> (index * 4U)) & 0xfU)];
+  }
+  return text;
+}
+
+std::optional<HardwareMachineId>
+parse_machine_id(std::string_view encoded) noexcept {
+  if (encoded.size() != 32U) {
+    return std::nullopt;
+  }
+  HardwareMachineId id{};
+  for (std::size_t index = 0U; index < encoded.size(); ++index) {
+    const char character = encoded[index];
+    core::u64 nibble{};
+    if (character >= '0' && character <= '9') {
+      nibble = static_cast<core::u64>(character - '0');
+    } else if (character >= 'a' && character <= 'f') {
+      nibble = static_cast<core::u64>(character - 'a' + 10);
+    } else if (character >= 'A' && character <= 'F') {
+      nibble = static_cast<core::u64>(character - 'A' + 10);
+    } else {
+      return std::nullopt;
+    }
+    core::u64 &half = index < 16U ? id.high : id.low;
+    half = (half << 4U) | nibble;
+  }
+  return id.valid() ? std::optional<HardwareMachineId>{id} : std::nullopt;
+}
+
+namespace {
+
+// A manual address may name its port: "10.0.0.5:47841" or "[fe80::1]:47841".
+// Returns the host (bracketed for IPv6) and the port, or zero for none.
+[[nodiscard]] std::optional<std::pair<std::string, core::u32>>
+split_manual_address(std::string_view address) {
+  const auto parse_port = [](std::string_view text) -> std::optional<core::u32> {
+    if (text.empty() || text.size() > 5U) {
+      return std::nullopt;
+    }
+    core::u32 port{};
+    for (const char character : text) {
+      if (character < '0' || character > '9') {
+        return std::nullopt;
+      }
+      port = port * 10U + static_cast<core::u32>(character - '0');
+    }
+    return port == 0U || port > 65'535U ? std::nullopt
+                                        : std::optional<core::u32>{port};
+  };
+  if (!address.empty() && address.front() == '[') {
+    const auto close = address.find(']');
+    if (close == std::string_view::npos || close < 2U) {
+      return std::nullopt;
+    }
+    std::string host{address.substr(0U, close + 1U)};
+    const std::string_view rest = address.substr(close + 1U);
+    if (rest.empty()) {
+      return std::pair{std::move(host), 0U};
+    }
+    if (rest.front() != ':') {
+      return std::nullopt;
+    }
+    const auto port = parse_port(rest.substr(1U));
+    if (!port) {
+      return std::nullopt;
+    }
+    return std::pair{std::move(host), *port};
+  }
+  const auto first = address.find(':');
+  if (first == std::string_view::npos) {
+    return std::pair{std::string{address}, 0U};
+  }
+  if (address.find(':', first + 1U) != std::string_view::npos) {
+    // A bare IPv6 address, with no port.
+    return std::pair{'[' + std::string{address} + ']', 0U};
+  }
+  const auto port = parse_port(address.substr(first + 1U));
+  if (!port || first == 0U) {
+    return std::nullopt;
+  }
+  return std::pair{std::string{address.substr(0U, first)}, *port};
+}
+
+} // namespace
+
 std::optional<std::string>
-lifecycle_endpoint_for(const HardwareMap &map,
-                       const HardwareDevice &device) {
-  if (device.kind != HardwareDeviceKind::RenderServer ||
-      device.node_index > max_hardware_node_index) {
+lifecycle_endpoint_for(const HardwareMap &map, const HardwareDevice &device,
+                       std::span<const DiscoveredRenderMachine> discovered) {
+  if (device.kind != HardwareDeviceKind::RenderServer) {
     return std::nullopt;
   }
   if (!map.control.authored && !device.lifecycle_endpoint.empty()) {
     return device.lifecycle_endpoint;
   }
-  if (map.control.base_port == 0U ||
-      map.control.base_port > max_hardware_control_base_port) {
+  if (!device.address.empty()) {
+    const auto manual = split_manual_address(device.address);
+    if (!manual) {
+      return std::nullopt;
+    }
+    core::u32 port = manual->second;
+    if (port == 0U) {
+      if (map.control.base_port == 0U || map.control.base_port > 65'535U) {
+        return std::nullopt;
+      }
+      port = map.control.base_port;
+    }
+    return manual->first + ':' + std::to_string(port);
+  }
+  if (!device.machine_id.valid()) {
     return std::nullopt;
   }
-  const core::u32 port = map.control.base_port + device.node_index;
-  std::string host = device.address.empty() ? "127.0.0.1" : device.address;
-  if (host.empty()) {
+  const auto found = std::find_if(
+      discovered.begin(), discovered.end(),
+      [&](const DiscoveredRenderMachine &machine) noexcept {
+        return machine.machine_id == device.machine_id;
+      });
+  if (found == discovered.end() || found->endpoint.empty()) {
     return std::nullopt;
   }
-  if (host.find(':') != std::string::npos &&
-      !(host.size() >= 2U && host.front() == '[' && host.back() == ']')) {
-    host = '[' + host + ']';
-  }
-  return host + ':' + std::to_string(port);
+  return found->endpoint;
 }
 
 bool compatible(const HardwareDevice &from_device, core::u8 from_port,
@@ -221,7 +325,7 @@ bool compatible(const HardwareDevice &from_device, core::u8 from_port,
 
 bool render_server_active(const HardwareMap &map,
                           const HardwareDevice &device) noexcept {
-  if (device.kind != HardwareDeviceKind::RenderServer) {
+  if (device.kind != HardwareDeviceKind::RenderServer || !device.in_use) {
     return false;
   }
   return std::any_of(map.links.begin(), map.links.end(),
@@ -249,6 +353,47 @@ RenderServerLookup render_server_for_node(const HardwareMap &map,
       break;
     }
     result.device = &device;
+  }
+  return result;
+}
+
+const HardwareDevice *
+render_server_for_machine(const HardwareMap &map,
+                          HardwareMachineId machine_id) noexcept {
+  if (!machine_id.valid()) {
+    return nullptr;
+  }
+  for (const HardwareDevice &device : map.devices) {
+    if (device.kind == HardwareDeviceKind::RenderServer &&
+        device.machine_id == machine_id) {
+      return &device;
+    }
+  }
+  return nullptr;
+}
+
+RenderNodeAssignment
+assign_render_node(const HardwareMap &map, HardwareMachineId machine_id,
+                   std::optional<core::u32> requested_node_index) noexcept {
+  RenderNodeAssignment result{};
+  if (const HardwareDevice *const card =
+          render_server_for_machine(map, machine_id)) {
+    // The first cluster member per slot is the one the cohort counts; a
+    // second card sharing it stands by rather than doubling the slot.
+    const RenderServerLookup owner =
+        render_server_for_node(map, card->node_index);
+    if (owner.device == card) {
+      result.assigned = true;
+      result.card = card;
+      result.node_index = card->node_index;
+    }
+    return result;
+  }
+  if (requested_node_index.has_value() &&
+      *requested_node_index <= max_hardware_node_index &&
+      render_server_for_node(map, *requested_node_index).device == nullptr) {
+    result.assigned = true;
+    result.node_index = *requested_node_index;
   }
   return result;
 }
@@ -318,6 +463,15 @@ core::u64 digest(const HardwareMap &map) noexcept {
     hash_i32(hash, device.desktop_y);
     core::fnv1a_byte(hash, device.main_node ? 1U : 0U);
     core::fnv1a_byte(hash, static_cast<core::u8>(device.protocol));
+    // Tagged so a card without these keeps the digest it had before them.
+    if (device.machine_id.valid()) {
+      hash_u32(hash, 0x4D414348U);
+      core::fnv1a_u64(hash, device.machine_id.high);
+      core::fnv1a_u64(hash, device.machine_id.low);
+    }
+    if (!device.in_use) {
+      hash_u32(hash, 0x4F464655U);
+    }
   }
   core::fnv1a_u64(hash, static_cast<core::u64>(map.links.size()));
   for (const HardwareLink &link : map.links) {

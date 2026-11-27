@@ -59,8 +59,15 @@ struct NodeSessionServiceConfig final {
     std::chrono::milliseconds reconnect_initial_delay{50};
     std::chrono::milliseconds reconnect_max_delay{5'000};
     // A killed child can redial before the Director releases its old lease.
-    // Retry that overlap, but still diagnose a persistent duplicate node.
-    std::chrono::milliseconds lease_rejection_timeout{15'000};
+    // Retry that overlap, but still diagnose a persistent duplicate node. The
+    // Director drops a dead session after one heartbeat interval plus the
+    // response timeout (5 s + 10 s by default), so this waits longer than
+    // that: a quick restart after an unclean disconnect reconnects instead of
+    // faulting.
+    std::chrono::milliseconds lease_rejection_timeout{30'000};
+    // How often a node with no card in use asks again. Standing by is never
+    // a fault, however long it lasts.
+    std::chrono::milliseconds standby_retry_interval{2'000};
 };
 
 enum class NodeSessionServiceState : std::uint8_t {
@@ -81,7 +88,10 @@ enum class NodeSessionServiceFailure : std::uint8_t {
     PeerCapacity,
     PeerShutdown,
     Protocol,
-    LeaseRejected,
+    // Another session holds this machine ID.
+    MachineIdInUse,
+    // No card in use is bound to this machine; retried, never terminal.
+    Standby,
     UnsupportedLiveControl,
     Internal,
 };
@@ -134,6 +144,9 @@ struct NodeSessionServiceSnapshot final {
     NodeSessionServiceState state{NodeSessionServiceState::Stopped};
     NodeSessionServiceFailure last_failure{NodeSessionServiceFailure::None};
     Id128 director_epoch{};
+    // The Director's last answer: the card and output slot of the newest
+    // welcome, or Standby before one arrives and after a standby answer.
+    NodeAssignment assignment{};
     std::size_t inflight_frames{};
     std::size_t permitted_frames{};
     std::size_t pending_acknowledgements{};

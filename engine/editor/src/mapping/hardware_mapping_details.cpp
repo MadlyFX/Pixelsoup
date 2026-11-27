@@ -176,7 +176,13 @@ void HardwareMappingPanel::draw_device_details(
   if (render_server && details_address_.empty() &&
       ctx.focus() != address_id) {
     ctx.label(gui::inset(address_bounds, 6.0F, 0.0F),
-              "Local (127.0.0.1)", ctx.theme().text_muted);
+              "Found on the network", ctx.theme().text_muted);
+  }
+  if (render_server) {
+    ctx.tooltip(address_bounds,
+                "Only for a machine on another subnet, which discovery "
+                "cannot reach: its address, or address:port. Blank reaches "
+                "the bound machine wherever discovery finds it.");
   }
   if (processor && details_address_.empty() &&
       ctx.focus() != address_id) {
@@ -191,12 +197,25 @@ void HardwareMappingPanel::draw_device_details(
     const gui::Rect target_bounds = rows.labelled_bounds("Control");
     ctx.panel(target_bounds, ctx.theme().track);
     ctx.outline(target_bounds, ctx.theme().divider);
+    std::vector<topology::DiscoveredRenderMachine> discovered;
+    for (const topology::HardwareDiscoveredMachine &machine :
+         f.runtime.discovery.machines) {
+      if (machine.machine_id.valid()) {
+        discovered.push_back(topology::DiscoveredRenderMachine{
+            machine.machine_id,
+            machine.address + ':' + std::to_string(machine.control_port)});
+      }
+    }
     const std::optional<std::string> target =
-        topology::lifecycle_endpoint_for(map, *selected_device);
+        topology::lifecycle_endpoint_for(map, *selected_device, discovered);
+    std::string_view missing = "Not found on the network";
+    if (!selected_device->machine_id.valid() &&
+        selected_device->address.empty()) {
+      missing = "No machine";
+    }
     ctx.push_clip(target_bounds);
     ctx.label(gui::inset(target_bounds, 6.0F, 0.0F),
-              target.has_value() ? std::string_view{*target}
-                                 : std::string_view{"Unavailable"},
+              target.has_value() ? std::string_view{*target} : missing,
               target.has_value() ? ctx.theme().text_muted
                                  : ctx.theme().warning);
     ctx.pop_clip();
@@ -273,9 +292,89 @@ bool HardwareMappingPanel::draw_server_outputs(
   const topology::HardwareRuntimeSnapshot &runtime = f.runtime;
   HardwareMappingFrame &frame = f.result;
   bool explicit_output_bindings = false;
-  rows.emit_number("Node index", topology::schema::node_index, 4U,
-              selected_device->node_index, 0U,
-              topology::max_hardware_node_index);
+  {
+    // The render machine this card is bound to. Dragging a machine from
+    // Detected on network onto the card binds it, or swaps in a spare.
+    const gui::Rect machine_bounds = rows.labelled_bounds("Machine");
+    std::string machine = "No machine. Drag one here.";
+    bool found = false;
+    if (selected_device->machine_id.valid()) {
+      const std::string id = topology::format_machine_id(selected_device->machine_id);
+      machine = id.substr(0U, 8U);
+      for (const topology::HardwareDiscoveredMachine &candidate :
+           runtime.discovery.machines) {
+        if (candidate.machine_id == selected_device->machine_id) {
+          machine = (candidate.hostname.empty() ? candidate.address
+                                                : candidate.hostname) +
+                    " | " + id.substr(0U, 8U);
+          found = true;
+          break;
+        }
+      }
+    }
+    ctx.push_clip(machine_bounds);
+    ctx.label(gui::inset(machine_bounds, 6.0F, 0.0F), machine,
+              !selected_device->machine_id.valid() ? ctx.theme().warning
+              : found ? ctx.theme().text
+                      : ctx.theme().text_muted);
+    ctx.pop_clip();
+    ctx.tooltip(machine_bounds,
+                selected_device->machine_id.valid()
+                    ? "Machine ID " +
+                          topology::format_machine_id(
+                              selected_device->machine_id) +
+                          ". Drag another machine here to swap it in; the "
+                          "card keeps its cables, outputs and mapping."
+                    : std::string{"Drag a render machine from Detected on "
+                                  "network onto this card. The card keeps "
+                                  "its cables, outputs and mapping."});
+  }
+  {
+    // Today's show: a card out of use keeps its wiring but is never started
+    // and never holds Program or the asset cohort. Never set automatically.
+    // The switch and, when its machine has failed, the button that releases
+    // the hold share one row, so the rows below never move under the pointer.
+    gui::Rect show_row = rows.labelled_bounds("Show");
+    const gui::Rect use_bounds = gui::cut_left(show_row, 76.0F);
+    static_cast<void>(gui::cut_left(show_row, 6.0F));
+    bool in_use = selected_device->in_use;
+    if (ctx.checkbox(gui::ui_id(id_, "hardware.details.in-use",
+                         details_node_.value()),
+                     use_bounds, in_use, "In use")) {
+      frame.property_edit = HardwarePropertyEdit{
+          details_node_, std::string{topology::schema::in_use},
+          doc::PropertyValue{in_use}};
+    }
+    ctx.tooltip(use_bounds,
+                "Off leaves this wall out of today's show: its machine is "
+                "not started and the other outputs play without it. Its "
+                "cables, outputs and mapping stay on the card.");
+    // A card in the show whose machine is missing, stopped or faulted holds
+    // Program and new assets for every output, deliberately. Taking it out
+    // releases that hold as one undoable edit; nothing does it on its own.
+    const HardwareDevicePresentation presentation =
+        hardware_presentation(map, *selected_device, runtime);
+    const topology::HardwareRuntimeNode *const live = presentation.runtime;
+    const bool healthy =
+        live != nullptr && !live->stale &&
+        live->reachability == topology::HardwareRuntimeReachability::Online &&
+        live->process == topology::HardwareRuntimeProcessState::Running;
+    if (topology::render_server_active(map, *selected_device) && !healthy &&
+        show_row.width > 0.0F) {
+      const gui::Rect take_out = show_row;
+      if (ctx.button(gui::ui_id(id_, "hardware.details.take-out",
+                         details_node_.value()),
+                     take_out, "Take out of show")) {
+        frame.property_edit = HardwarePropertyEdit{
+            details_node_, std::string{topology::schema::in_use},
+            doc::PropertyValue{false}};
+      }
+      ctx.tooltip(take_out,
+                  "Its machine is missing or not running, so every output "
+                  "is holding for it. Switch this card out of use so the "
+                  "rest play; switch it back on when the machine returns.");
+    }
+  }
   {
     // Whose playhead the Timeline draws beside the editor's.
     const gui::Rect main_bounds = rows.labelled_bounds("Timeline");

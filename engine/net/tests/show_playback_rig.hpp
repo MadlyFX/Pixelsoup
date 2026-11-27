@@ -541,7 +541,7 @@ private:
         config.session_defaults.node_id = id(100U + index);
         config.session_defaults.incarnation =
             id(200U + index + incarnation_generation * 1'000U);
-        config.session_defaults.node_index = index;
+        config.session_defaults.requested_node_index = index;
         config.session_defaults.last_director_epoch = id(2U);
         config.session_defaults.io.handshake_timeout = 5s;
         // Three Director keepalive intervals, not one. Any inbound message

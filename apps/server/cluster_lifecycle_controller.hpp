@@ -97,6 +97,12 @@ public:
     // Switches the key every request authenticates with - a render node
     // password changed in Preferences - and asks every node again at once.
     void set_shared_secret(std::string secret);
+    // Where discovery finds each render machine now, by machine ID. A card
+    // with no manual address is reached at its bound machine's entry; one
+    // whose machine is not found has no endpoint. Called from the same
+    // thread as sync(); a changed endpoint redeploys that card only.
+    void set_discovered_machines(
+        std::vector<topology::DiscoveredRenderMachine> machines);
 
     void sync(const topology::HardwareMap& map,
               core::u64 project_generation = 0U);

@@ -16,7 +16,7 @@
 #include <mediaserver/cmd/node_command_bus.hpp>
 #include <mediaserver/core/result.hpp>
 #include <mediaserver/net/session_protocol.hpp>
-#include <mediaserver/net/node_index_assignments.hpp>
+#include <mediaserver/net/node_assignment.hpp>
 #include <mediaserver/net/tcp_framed_stream.hpp>
 #include <mediaserver/persist/command_log.hpp>
 #include <mediaserver/persist/durable_director.hpp>
@@ -77,7 +77,8 @@ enum class SessionProtocolErrorCode : std::uint8_t {
     NonDurableBatch,
     UnauthorizedResumeSource,
     UnauthorizedBatch,
-    NodeLeaseRejected,
+    NodeIdInUse,
+    NodeStandby,
     AcknowledgementMismatch,
     FrameNotPrepared,
     FrameNotPermitted,
@@ -142,14 +143,17 @@ struct DirectorSessionConfig final {
     SessionDecodeLimits codec_limits{};
     wire::DecodeLimits wire_limits{};
     SessionIoPolicy io{};
-    std::shared_ptr<NodeIndexAssignments> node_assignments;
+    // Finds the Render Server card bound to a hello's machine ID. Empty gives
+    // every node the window it asked for, with no card.
+    NodeAssignmentResolver assign_node;
 };
 
 struct NodeSessionConfig final {
     Id128 show_id;
     Id128 node_id;
     Id128 incarnation;
-    core::u32 node_index{};
+    // A command-line launch with no card may ask for an output window.
+    core::u32 requested_node_index{no_requested_node_index};
     Id128 last_director_epoch;
     bool force_checkpoint{};
     SessionLimits limits{default_session_limits};
@@ -320,13 +324,23 @@ struct NodeSessionIdentity final {
     bool operator==(const NodeSessionIdentity&) const = default;
 };
 
+enum class NodeLeaseClaim : core::u8 {
+    Claimed,
+    // Another live session holds this machine ID (or this session ID).
+    InUse,
+    // Every lease is taken.
+    Full,
+    // The identity or session ID is empty.
+    Invalid,
+};
+
 // Implemented by the Director's connection registry. claim() must atomically
 // fence duplicate/stale owners for one logical node. The authority outlives all
 // sessions that refer to it, and release() must tolerate a normal disconnect.
 class NodeSessionLeaseAuthority {
 public:
     virtual ~NodeSessionLeaseAuthority() = default;
-    [[nodiscard]] virtual bool claim(
+    [[nodiscard]] virtual NodeLeaseClaim claim(
         const NodeSessionIdentity& identity,
         Id128 session_id) noexcept = 0;
     virtual void release(
@@ -344,7 +358,7 @@ public:
     NodeSessionLeaseRegistry(const NodeSessionLeaseRegistry&) = delete;
     NodeSessionLeaseRegistry& operator=(const NodeSessionLeaseRegistry&) = delete;
 
-    [[nodiscard]] bool claim(
+    [[nodiscard]] NodeLeaseClaim claim(
         const NodeSessionIdentity& identity,
         Id128 session_id) noexcept override;
     void release(
@@ -470,6 +484,11 @@ public:
     [[nodiscard]] cmd::StreamCursor committed_cursor() const noexcept;
     [[nodiscard]] std::optional<NodeSessionIdentity> peer_identity() const noexcept;
     [[nodiscard]] std::optional<core::u32> peer_node_index() const noexcept;
+    // The card this session was assigned at hello, or zero for none.
+    [[nodiscard]] core::u64 peer_render_server() const noexcept;
+    // Whether looking the machine up again still gives the card and slot it
+    // was assigned at hello. Always true without a resolver.
+    [[nodiscard]] bool assignment_current() const;
     [[nodiscard]] std::size_t outstanding_frames() const noexcept;
     [[nodiscard]] std::size_t permitted_frames() const noexcept;
     [[nodiscard]] core::u64 last_commit_permit_ordinal() const noexcept;
@@ -507,6 +526,8 @@ private:
     std::vector<OutstandingFrame> outstanding_frames_;
     std::optional<NodeSessionIdentity> peer_identity_;
     std::optional<core::u32> peer_node_index_;
+    core::u64 peer_render_server_{};
+    core::u32 peer_requested_node_index_{no_requested_node_index};
     mutable std::mutex send_mutex_;
     mutable std::mutex acknowledgement_mutex_;
     mutable std::mutex lease_mutex_;
@@ -590,6 +611,8 @@ public:
         return state_.load(std::memory_order_acquire);
     }
     [[nodiscard]] Id128 director_epoch() const noexcept { return director_epoch_; }
+    // The card and output slot the Director's welcome assigned.
+    [[nodiscard]] NodeAssignment assignment() const noexcept { return assignment_; }
     [[nodiscard]] cmd::StreamCursor delivered_cursor() const noexcept {
         return delivered_cursor_;
     }
@@ -728,6 +751,7 @@ private:
     SessionLimits negotiated_limits_{};
     Id128 session_id_{};
     Id128 director_epoch_{};
+    NodeAssignment assignment_{};
     cmd::StreamCursor delivered_cursor_{};
     cmd::StreamCursor target_cursor_{};
     core::u64 expected_sequence_{1U};

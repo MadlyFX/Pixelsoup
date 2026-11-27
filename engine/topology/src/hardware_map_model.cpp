@@ -222,6 +222,15 @@ void HardwareMapModel::put(const doc::Node& node) {
         std::string lifecycle_endpoint =
             reader.text(schema::lifecycle_endpoint, "");
         const bool main_node = reader.boolean(schema::main_node, false);
+        const bool in_use = reader.boolean(schema::in_use, true);
+        const std::string machine_text = reader.text(schema::machine_id, "");
+        std::optional<HardwareMachineId> machine_id;
+        if (!machine_text.empty()) {
+            machine_id = parse_machine_id(machine_text);
+            if (!machine_id) {
+                reader.fail();
+            }
+        }
         if (!reader.ok() || !parsed_kind.has_value()) {
             ++counters_.rejected;
             return;
@@ -240,7 +249,12 @@ void HardwareMapModel::put(const doc::Node& node) {
                                main_node,
                            parsed_kind == HardwareDeviceKind::LedProcessor
                                ? *protocol
-                               : HardwareProcessorProtocol::Generic});
+                               : HardwareProcessorProtocol::Generic,
+                           parsed_kind == HardwareDeviceKind::RenderServer
+                               ? machine_id.value_or(HardwareMachineId{})
+                               : HardwareMachineId{},
+                           parsed_kind != HardwareDeviceKind::RenderServer ||
+                               in_use});
         return;
     }
 

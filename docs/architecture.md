@@ -8,7 +8,7 @@ relies on, and its support boundaries.
 Pixelsoup is a document-driven virtual-production pixelsoup foundation.
 A Director owns authoring and control-frame publication. Render/output nodes
 receive the same sealed document changes, evaluate the same project state, and
-draw only the output mapping assigned to their node index. A one-machine
+draw only the outputs of the Render Server card their machine is bound to. A one-machine
 installation can run all roles; a larger installation separates the Director
 and node processes.
 
@@ -86,7 +86,22 @@ publishes the retained sequence to sessions. Undo and redo are Director-local,
 per-context stacks: each action schedules fresh inverse commands through that
 same path, while a successful new edit clears only that context's redo branch.
 
-Nodes connect through the TCP session service. A joining node receives a
+Nodes connect through the TCP session service. The hello carries the node's
+machine ID, not a node index: the Director finds the Render Server card bound
+to that ID in the hardware map it last evaluated (`RenderServerDirectory`) and
+its welcome names the card's document ID and the card's output slot, which the
+Director's runtime arrays (frame barrier, sync status, lockstep, asset cohort)
+use. A machine with no card in use stands by: it is answered with a
+`NodeStandby` refusal before any lease is taken, keeps asking, and never faults.
+A command-line launch with no card may ask for an output window; it gets it
+only if no card in use owns that slot. Each refusal has its own reject code
+and a Director log line (`NodeIdInUse` for a second session with the same
+machine ID). The card is looked up again on every heartbeat; a machine dragged
+to another card, or a card switched out of use, ends its session, and the node
+process exits with a rejoin status its agent restarts at once. A node waits
+longer for a held lease (30 s) than the Director takes to drop a dead session
+(5 s heartbeat plus 10 s response), so a quick restart reconnects. A joining
+node receives a
 bounded checkpoint/replay sequence and only becomes live when it reaches the
 current tail. The node command bus validates command identity, ordering,
 fingerprints, cursor lineage, and postconditions before it exposes a committed
@@ -308,7 +323,7 @@ renders may write depth on another layer's behalf.
 
 ### Output and hardware topology
 
-A Feed Map holds one explicit `OutputMap` per node index and optional physical
+A Feed Map holds one explicit `OutputMap` per logical output window and optional physical
 projection surfaces. It supports:
 
 - a direct slice of the logical scene canvas;
@@ -323,11 +338,14 @@ pieces: calibrated pieces retain a shared stage origin, rotation, and scale.
 An invalid or absent map is visibly unmapped rather than guessed.
 
 The Hardware Map is the authored topology of Render Servers, operator machines,
-LED processors, walls, typed ports, and cables. Render Servers store a node
-index and intended output-window mode/placement. It provides up to 32 stable
-logical video-output slots, but current playback launches one feed-map output
-per listener/node index; arbitrary mapping of several feeds to physical
-connectors is not supported.
+LED processors, walls, typed ports, and cables. A Render Server card is the
+identity of a render machine in the project: it stores the bound machine ID,
+an **In use** switch, an internal output slot chosen when the card is placed,
+and its intended output-window mode/placement. The machine ID and In use are
+replicated and part of the hardware digest; a card that is not in use, or not
+wired, is never launched and never a cluster member, but keeps its cables,
+output bindings and mapping. Each card provides up to 32 stable logical
+video-output slots bound to observed display targets.
 
 ## Graphics and media path
 
@@ -433,18 +451,21 @@ open/save.
 
 Lifecycle control is deliberately outside document replication. A machine-local
 agent owns exactly one fixed child executable and argument list. The Director
-requests only `status`, `start`, `restart`, or `stop` for the expected node
-index. Requests use a fresh nonce and HMAC-SHA256 over a key derived from the
+requests only `status`, `start`, `restart`, or `stop` for the card's output
+slot; a render machine's agent has no slot of its own and answers for
+whichever slot its card has. Requests use a fresh nonce and HMAC-SHA256 over a key derived from the
 render node password (the empty password is a working, unsecured default); child paths and
 arguments never travel over the network. The same service publishes a cached,
 read-only machine snapshot (process state, host/OS, CPU/RAM, GPU/VRAM, and
 active display targets) so offline machines remain diagnosable. It is designed
 for a firewalled, trusted control LAN, not an Internet-facing control service.
 Each agent also answers an unauthenticated UDP discovery query (port 47839)
-with its host name, node index, control port, and whether it has a password;
+with its host name, machine ID, control port, and whether it has a password;
 the editor broadcasts that query on every IPv4 interface and offers what
-answers under DETECTED ON NETWORK in Hardware Map, where placing one authors an
-ordinary Render Server card. Discovery discloses nothing that grants control,
+answers under DETECTED ON NETWORK in Hardware Map, where dropping one on a card
+binds the card to that machine ID. The Director reaches each card's machine at
+the address and port discovery found for its ID, unless the card has a manual
+address for a machine on another subnet. Discovery discloses nothing that grants control,
 and queries are padded to the answer size so agents cannot amplify traffic.
 
 ## Verification strategy

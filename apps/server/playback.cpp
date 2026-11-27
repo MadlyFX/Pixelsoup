@@ -1,5 +1,6 @@
 #include "playback.hpp"
 #include "director_show_loop.hpp"
+#include "render_node_exit.hpp"
 
 #include "asset_activation.hpp"
 #include "director_documents.hpp"
@@ -434,6 +435,10 @@ struct NodePlayback final {
     net::NodeSessionService &service;
     const PlaybackOptions &options;
     const volatile std::sig_atomic_t &stop_requested;
+    // When the Director's answer is next compared with the card this process
+    // opened its outputs for. Once a second: a rebinding is an operator edit,
+    // and the Director only notices it on a heartbeat anyway.
+    std::chrono::steady_clock::time_point next_assignment_check{};
 
     NodeOutputs outputs;
     NodeAdoption adoption_state;
@@ -777,6 +782,26 @@ int NodePlayback::run() {
                           << "); stopping the render process so Output Monitor "
                              "can report and restart it\n";
                 return 1;
+            }
+        }
+        if (const auto now = std::chrono::steady_clock::now();
+            now >= next_assignment_check) {
+            next_assignment_check = now + std::chrono::seconds{1};
+            const net::NodeAssignment assignment = service.snapshot().assignment;
+            // Standing by, or a different card: this machine was dragged to
+            // another card or its card was switched off. The process leaves
+            // so its agent starts a fresh one, which stands by or opens the
+            // outputs of the card it is now bound to.
+            if (!assignment.assigned() ||
+                assignment.render_server != options.render_server ||
+                assignment.node_index != options.node_index) {
+                std::cerr << "node " << options.node_index
+                          << ": the Director "
+                          << (assignment.assigned()
+                                  ? "assigned this machine a different card"
+                                  : "put this machine on standby")
+                          << "; restarting the render process to rejoin\n";
+                return render_node_rejoin_exit_code;
             }
         }
         follow_reference_hold(tick);

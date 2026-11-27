@@ -45,6 +45,7 @@ enum class WorkerTermination : std::uint8_t {
     ResyncRequired,
     SessionFailure,
     ObserverRejected,
+    Reassigned,
 };
 
 [[nodiscard]] DirectorSessionLeaveReason leave_reason(
@@ -60,6 +61,8 @@ enum class WorkerTermination : std::uint8_t {
         return DirectorSessionLeaveReason::ResyncRequired;
     case WorkerTermination::ObserverRejected:
         return DirectorSessionLeaveReason::ObserverRejected;
+    case WorkerTermination::Reassigned:
+        return DirectorSessionLeaveReason::Reassigned;
     case WorkerTermination::None:
     case WorkerTermination::HeartbeatTimeout:
     case WorkerTermination::SessionFailure:
@@ -800,6 +803,7 @@ public:
                     *peer_node_index,
                     session->committed_cursor(),
                     session->last_node_control_sequence(),
+                    session->peer_render_server(),
                 });
                 if (accepted) {
                     const std::lock_guard observer_lock{worker.observer_mutex};
@@ -920,6 +924,15 @@ public:
                                 set_termination(
                                     worker,
                                     WorkerTermination::ObserverRejected);
+                                return;
+                            }
+                            // The card is looked up again on every heartbeat:
+                            // a machine dragged to another card, or a card
+                            // switched off, leaves and reconnects to be
+                            // assigned again or stand by.
+                            if (!session->assignment_current()) {
+                                set_termination(
+                                    worker, WorkerTermination::Reassigned);
                                 return;
                             }
                             worker.progress_changed.notify_all();

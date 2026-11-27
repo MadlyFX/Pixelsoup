@@ -149,7 +149,7 @@ std::string_view output_node_deployment_label(
   case OutputStatus::DisplayMirrored:
     return "Bound display mirrors another - extend the desktop";
   case OutputStatus::DuplicateRenderServer:
-    return "Two render servers claim this node index";
+    return "Two render server cards share this output slot";
   case OutputStatus::PresenterRefused:
     return "Display does not offer the saved mode";
   case OutputStatus::NoBoundDisplay:

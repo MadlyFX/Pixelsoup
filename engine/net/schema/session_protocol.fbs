@@ -35,7 +35,8 @@ enum RejectCode:ushort {
   CapacityExceeded = 5,
   ProtocolError = 6,
   ServerShutdown = 7,
-  NodeLeaseRejected = 8
+  NodeIdInUse = 8,
+  NodeStandby = 9
 }
 
 enum GoodbyeReason:ubyte {
@@ -56,10 +57,9 @@ table ClientHello {
   show_id:Id128 (required);
   node_id:Id128 (required);
   incarnation:Id128 (required);
-  // Exact render/output selector used by the process. This is distinct from
-  // node_id: the latter is the durable session lease identity, while this
-  // value binds the live session to an authored Hardware Map output.
-  node_index:uint;
+  // An output window asked for by a command-line launch with no card, or
+  // 0xffffffff. node_id is the machine ID the Director finds the card by.
+  requested_node_index:uint;
   last_director_epoch:Id128 (required);
   cursor:StreamCursor (required);
   force_checkpoint:bool;
@@ -75,6 +75,10 @@ table ServerWelcome {
   accepted_from:StreamCursor (required);
   target:StreamCursor (required);
   limits:SessionLimits (required);
+  // The Render Server card this session renders for (0: no card) and the
+  // output slot the Director chose for it.
+  render_server:ulong;
+  node_index:uint;
 }
 
 table FrameBatch {

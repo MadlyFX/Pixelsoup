@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <limits>
 #include <new>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -77,9 +78,15 @@ make_hardware_device(doc::NodeId id,
     node.properties.emplace(
         std::string{topology::schema::grid_y},
         doc::PropertyValue{static_cast<std::int64_t>(request.grid_y)});
+    // A render machine bound by its ID is reached wherever discovery finds
+    // it, so its card keeps no address; a processor keeps the one it was
+    // found at.
+    const bool bound_machine =
+        request.kind == topology::HardwareDeviceKind::RenderServer &&
+        request.machine.has_value() && request.machine->machine_id.valid();
     node.properties.emplace(
         std::string{topology::schema::address},
-        doc::PropertyValue{request.machine.has_value()
+        doc::PropertyValue{request.machine.has_value() && !bound_machine
                                ? request.machine->address
                                : std::string{}});
     if (request.kind == topology::HardwareDeviceKind::RenderServer) {
@@ -89,6 +96,12 @@ make_hardware_device(doc::NodeId id,
         node.properties.emplace(
             std::string{topology::schema::node_index},
             doc::PropertyValue{static_cast<std::int64_t>(node_index)});
+        if (bound_machine) {
+            node.properties.emplace(
+                std::string{topology::schema::machine_id},
+                doc::PropertyValue{
+                    topology::format_machine_id(request.machine->machine_id)});
+        }
     }
     node.properties.emplace(std::string{topology::schema::width},
                             doc::PropertyValue{std::int64_t{1920}});
@@ -116,21 +129,64 @@ make_hardware_device(doc::NodeId id,
     return node;
 }
 
+// Clears a machine ID from every card but `keep`, inside the caller's
+// transaction, so one undo puts the previous binding back.
+[[nodiscard]] bool
+release_machine_from_other_cards(cmd::DirectorScheduler &scheduler,
+                                 topology::HardwareMachineId machine,
+                                 doc::NodeId keep, core::u64 gesture,
+                                 cmd::FrameNumber apply_at) {
+    const doc::Delta contents =
+        doc::diff(doc::Root{}, scheduler.projected_document());
+    for (const doc::NodeChange &change : contents.changes) {
+        const doc::Node *const other = change.after.get();
+        if (other == nullptr || other->id == keep ||
+            other->type != topology::schema::device_type) {
+            continue;
+        }
+        const auto bound = other->properties.find(
+            std::string{topology::schema::machine_id});
+        if (bound == other->properties.end()) {
+            continue;
+        }
+        const auto *const text = std::get_if<std::string>(&bound->second);
+        if (text == nullptr || topology::parse_machine_id(*text) != machine) {
+            continue;
+        }
+        doc::Node released = *other;
+        released.properties.erase(std::string{topology::schema::machine_id});
+        if (!scheduler.schedule_edit(
+                cmd::PutNode{std::move(released)}, cmd::PutNode{*other},
+                cmd::UndoContextId{3U}, cmd::TransactionId{gesture},
+                apply_at)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 [[nodiscard]] bool
 schedule_hardware_place(cmd::DirectorScheduler &scheduler,
                         const editor::HardwarePlaceRequest &request,
                         doc::NodeId id, cmd::FrameNumber apply_at) {
-    // A second Render Server card starts on a free node index, so placing an
-    // alternative configuration never collides with the one in use.
-    // A machine found on the network keeps the node index its agent was
-    // started with: that is the identity it will answer to.
+    // Every Render Server card gets its own output slot when placed, so an
+    // alternative configuration never collides with the one in use. The
+    // slot is internal: a machine is tied to the card by its machine ID.
     topology::HardwareMapModel model;
     model.reset(scheduler.projected_document());
     const topology::HardwareMap map = model.evaluate();
-    const core::u32 node_index =
-        request.machine.has_value() ? request.machine->node_index
-                                    : topology::next_free_node_index(map);
+    const core::u32 node_index = topology::next_free_node_index(map);
     doc::Node device = make_hardware_device(id, request, node_index);
+    // A machine drives one card: placing a card for it takes it off any
+    // other, in the same undoable step.
+    if (request.kind == topology::HardwareDeviceKind::RenderServer &&
+        request.machine.has_value() && request.machine->machine_id.valid()) {
+        if (!release_machine_from_other_cards(
+                scheduler, request.machine->machine_id, id,
+                request.gesture, apply_at)) {
+            return false;
+        }
+    }
     // The show's first Render Server is its main node, so the Timeline has a
     // node playhead without a trip to the checkbox. Later cards start off.
     if (request.kind == topology::HardwareDeviceKind::RenderServer &&
@@ -336,7 +392,8 @@ schedule_hardware_property(cmd::DirectorScheduler &scheduler,
         edit.property == topology::schema::name ||
         edit.property == topology::schema::address ||
         edit.property == topology::schema::lifecycle_endpoint ||
-        edit.property == topology::schema::node_index ||
+        edit.property == topology::schema::machine_id ||
+        edit.property == topology::schema::in_use ||
         edit.property == topology::schema::width ||
         edit.property == topology::schema::height ||
         edit.property == topology::schema::refresh_numerator ||
@@ -355,7 +412,8 @@ schedule_hardware_property(cmd::DirectorScheduler &scheduler,
     }
     const bool lifecycle_property =
         edit.property == topology::schema::lifecycle_endpoint ||
-        edit.property == topology::schema::node_index ||
+        edit.property == topology::schema::machine_id ||
+        edit.property == topology::schema::in_use ||
         edit.property == topology::schema::window_mode ||
         edit.property == topology::schema::desktop_x ||
         edit.property == topology::schema::desktop_y ||
@@ -370,9 +428,24 @@ schedule_hardware_property(cmd::DirectorScheduler &scheduler,
          *kind_text != topology::schema::render_server_kind)) {
         return true;
     }
-    if (edit.property == topology::schema::main_node &&
+    if ((edit.property == topology::schema::main_node ||
+         edit.property == topology::schema::in_use) &&
         std::get_if<bool>(&edit.value) == nullptr) {
         return true;
+    }
+    // A machine ID is 32 hexadecimal digits, or empty to unbind the card.
+    std::optional<topology::HardwareMachineId> bound_machine;
+    if (edit.property == topology::schema::machine_id) {
+        const auto *const text = std::get_if<std::string>(&edit.value);
+        if (text == nullptr) {
+            return true;
+        }
+        if (!text->empty()) {
+            bound_machine = topology::parse_machine_id(*text);
+            if (!bound_machine) {
+                return true;
+            }
+        }
     }
     // A protocol says how to reach a processor; nothing else has one.
     if (edit.property == topology::schema::protocol) {
@@ -418,6 +491,34 @@ schedule_hardware_property(cmd::DirectorScheduler &scheduler,
         }
     }
     doc::Node updated = *existing;
+    if (edit.property == topology::schema::machine_id) {
+        if (!bound_machine) {
+            updated.properties.erase(std::string{topology::schema::machine_id});
+        } else {
+            // Bound by ID, the machine is reached where discovery finds it:
+            // a manual address left from before would win over that. A
+            // machine drives one card, so it leaves any other card in the
+            // same undoable step, and the card keeps its mapping.
+            updated.properties.insert_or_assign(
+                std::string{topology::schema::machine_id},
+                doc::PropertyValue{topology::format_machine_id(*bound_machine)});
+            updated.properties.insert_or_assign(
+                std::string{topology::schema::address},
+                doc::PropertyValue{std::string{}});
+            if (!release_machine_from_other_cards(scheduler, *bound_machine,
+                                                  edit.device, edit.gesture,
+                                                  apply_at)) {
+                return false;
+            }
+        }
+        if (updated == *existing) {
+            return true;
+        }
+        return static_cast<bool>(scheduler.schedule_edit(
+            cmd::PutNode{std::move(updated)}, cmd::PutNode{*existing},
+            cmd::UndoContextId{3U}, cmd::TransactionId{edit.gesture},
+            apply_at));
+    }
     if (edit.property == editor::hardware_refresh_edit) {
         // Typed hertz: both halves of the exact fraction, in one edit.
         const double *const hertz = std::get_if<double>(&edit.value);

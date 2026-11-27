@@ -30,8 +30,8 @@
 namespace mediaserver::app {
 
 inline constexpr std::uint16_t render_machine_default_director_port = 45'060U;
-// Node N's agent listens on this plus N, which is where the editor's Hardware
-// Map looks for node N with the default project control port.
+// The agent's default control port. Discovery tells the editor whichever
+// port a machine really uses.
 inline constexpr std::uint16_t render_machine_base_control_port = 47'840U;
 // The show identity the bundled scripts and the editor demo use.
 inline constexpr std::string_view render_machine_default_show_id =
@@ -41,9 +41,9 @@ inline constexpr std::size_t render_machine_max_password_bytes = 256U;
 struct RenderMachineConfig final {
     asio::ip::tcp::endpoint director;
     bool discover_director{};
-    bool automatic_index{};
+    // This machine's ID. The Director finds the Render Server card bound to
+    // it; the machine itself has no node index.
     net::Id128 node_id{};
-    core::u32 node_index{};
     std::uint16_t control_port{};
     bool automatic_control_port{};
     net::Id128 show_id{};
@@ -69,20 +69,16 @@ struct RenderMachineConfigError final {
     bool operator==(const RenderMachineConfigError&) const = default;
 };
 
+// A machine ID as the render machine window shows it and stores it: 32
+// uppercase hexadecimal digits.
+[[nodiscard]] std::string format_machine_id(net::Id128 id);
+
 // What a launch with stored settings starts from.
 [[nodiscard]] core::Result<RenderMachineConfig, RenderMachineConfigError>
 render_machine_config(const persist::Preferences& stored);
 
-// The default control port for a node index (base plus index).
-[[nodiscard]] std::uint16_t
-render_machine_default_control_port(core::u32 node_index) noexcept;
-
-// The render process's identity, derived from its node index exactly as the
-// scripts derive it, so node 0 keeps the identity the bundled demo uses.
-[[nodiscard]] net::Id128 render_machine_node_id(core::u32 node_index) noexcept;
-
 // The render process's own arguments - what run-output-node.ps1 passes with
-// its defaults. The agent appends --node-index itself.
+// its defaults, less --node-index: the Director assigns this machine's card.
 [[nodiscard]] std::vector<std::string>
 render_machine_child_arguments(const RenderMachineConfig& config);
 
@@ -129,8 +125,7 @@ struct RenderMachineForm final {
     // and then wins over director_port.
     std::string director_address;
     std::string director_port;
-    std::string node_index;
-    // Empty is the default for the node index.
+    // Empty is the default, 47840.
     std::string control_port;
     // Empty adopts the discovered editor's show.
     std::string show_id;
@@ -148,7 +143,6 @@ struct RenderMachineForm final {
 enum class RenderMachineField : core::u8 {
     DirectorAddress,
     DirectorPort,
-    NodeIndex,
     ControlPort,
     ShowId,
     Password,

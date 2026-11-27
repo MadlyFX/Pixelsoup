@@ -47,7 +47,21 @@ struct PresenterWindowSettings final {
     bool operator==(const PresenterWindowSettings&) const = default;
 };
 
-// Resolves the unique RenderServer matching options.node_index. Missing,
+// The card this node renders for: the one the Director assigned at hello
+// (options.render_server), or - for a command-line launch with no card - the
+// active card owning options.node_index. `missing` is set when the assigned
+// card is gone or no longer in use; the Director ends that session at its
+// next heartbeat, and until then nothing is opened for it.
+struct NodeRenderServer final {
+    const topology::HardwareDevice* device{};
+    bool duplicate{};
+    bool missing{};
+};
+[[nodiscard]] NodeRenderServer
+node_render_server(const PlaybackOptions& options,
+                   const topology::HardwareMap& hardware) noexcept;
+
+// Resolves this node's RenderServer (see node_render_server). Missing,
 // duplicate, inherited, or invalid authored configurations fail closed to the
 // launch options instead of moving a live output to an arbitrary display.
 [[nodiscard]] PresenterWindowSettings presenter_window_settings(

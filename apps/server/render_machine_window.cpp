@@ -1,5 +1,7 @@
 #include "render_machine_window.hpp"
 
+#include "process_log.hpp"
+
 #include <mediaserver/gui/input.hpp>
 #include <mediaserver/gui/text.hpp>
 #include <mediaserver/gui/ui_renderer.hpp>
@@ -133,8 +135,8 @@ int run_render_machine_window(RenderMachineWindowOptions options) {
     const auto editor_search_error = editor_browser.start();
     std::optional<RenderMachineConfig> config;
     std::optional<RenderMachineConfig> pending_identity;
-    std::unique_ptr<net::ClusterDiscoveryBrowser> enrollment_browser;
-    core::u64 enrolled_instance{};
+    // Where the render process writes its log and its assignment state.
+    std::filesystem::path node_log_directory;
     std::vector<FirewallRule> rules;
     std::unique_ptr<ElevatedCommand> firewall_change;
 
@@ -164,9 +166,9 @@ int run_render_machine_window(RenderMachineWindowOptions options) {
         agent.reset();
         config = wanted;
         status.agent_error.clear();
-        if (wanted.automatic_index || !wanted.show_id) {
+        if (!wanted.show_id) {
+            // The show comes from the editor this machine finds.
             pending_identity = wanted;
-            enrollment_browser.reset();
             status.waiting_for_identity = true;
             status.agent_running = false;
             status.director = "Automatic discovery";
@@ -176,10 +178,9 @@ int run_render_machine_window(RenderMachineWindowOptions options) {
             return;
         }
         pending_identity.reset();
-        enrollment_browser.reset();
         status.waiting_for_identity = false;
         status.process_message.clear();
-        status.node_index = wanted.node_index;
+        status.machine_id = format_machine_id(wanted.node_id);
         status.show_id = options.stored.render_machine_show_id.empty()
             ? "From discovered editor" : options.stored.render_machine_show_id;
         status.director = wanted.discover_director ? "Automatic discovery"
@@ -189,6 +190,7 @@ int run_render_machine_window(RenderMachineWindowOptions options) {
         LifecycleAgentConfig agent_config =
             render_machine_agent_config(wanted, options.executable);
         agent_config.no_console_window = options.no_console_window;
+        node_log_directory = agent_config.log_directory;
         rules = render_machine_firewall_rules(wanted.control_port,
                                               agent_config.discovery_port);
         if (!LifecycleAgent::valid_configuration(agent_config)) {
@@ -280,36 +282,9 @@ int run_render_machine_window(RenderMachineWindowOptions options) {
                 status.editor_search = "Editor found: " + status.discovered_editor +
                                        ". Discovery is used on each process start.";
                 if (pending_identity && now >= choose_identity_after) {
-                    if (!enrollment_browser || enrolled_instance != editor->instance) {
-                        auto request = editor_search_config;
-                        request.node_id = pending_identity->node_id;
-                        request.director_instance = editor->instance;
-                        request.requested_node_index = pending_identity->automatic_index
-                            ? net::automatic_node_index : pending_identity->node_index;
-                        enrollment_browser = std::make_unique<net::ClusterDiscoveryBrowser>(request);
-                        if (const auto enrollment_error = enrollment_browser->start()) {
-                            status.agent_error = "Could not request a node index: " + enrollment_error.message();
-                            status.waiting_for_identity = false;
-                        }
-                        enrolled_instance = editor->instance;
-                    }
-                    const auto assigned = net::discovered_director_identity(
-                        enrollment_browser->snapshot(), editor->show_id);
-                    if (assigned && assigned->assignment == net::NodeAssignmentStatus::Assigned) {
-                        auto resolved = *pending_identity;
-                        resolved.show_id = assigned->show_id;
-                        resolved.node_index = assigned->node_index;
-                        resolved.automatic_index = false;
-                        if (resolved.automatic_control_port) {
-                            resolved.control_port = render_machine_default_control_port(resolved.node_index);
-                        }
-                        start_agent(resolved);
-                    } else if (assigned) {
-                        status.waiting_for_identity = false;
-                        status.agent_error = assigned->assignment == net::NodeAssignmentStatus::Conflict
-                            ? "That node index belongs to another machine. Clear the index override to assign one automatically."
-                            : "The editor could not save a node index. Check its node-assignment record and available slots.";
-                    }
+                    auto resolved = *pending_identity;
+                    resolved.show_id = editor->show_id;
+                    start_agent(resolved);
                 }
             } else {
                 const auto matches = std::count_if(found.machines.begin(), found.machines.end(),
@@ -328,6 +303,16 @@ int run_render_machine_window(RenderMachineWindowOptions options) {
                 if (reply.state != net::ClusterProcessState::Running) {
                     status.process_message = reply.message;
                 }
+                // A few bytes beside the node's log, written by the render
+                // process when the Director's answer changes. A state left by
+                // a process that has since stopped is not shown.
+                status.standing_by =
+                    reply.state == net::ClusterProcessState::Running &&
+                    read_node_assignment_state(
+                        node_log_directory, node_process_log_name(std::nullopt)) ==
+                        NodeAssignmentState::Standby;
+            } else {
+                status.standing_by = false;
                 const auto counters = agent->counters();
                 status.accepted_requests = counters.authenticated_requests;
                 status.refused_requests = counters.authentication_failures;

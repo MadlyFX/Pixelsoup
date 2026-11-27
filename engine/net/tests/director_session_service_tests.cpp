@@ -396,7 +396,7 @@ private:
     config.show_id = show_id();
     config.node_id = node_id;
     config.incarnation = incarnation;
-    config.node_index = static_cast<core::u32>(node_id.low);
+    config.requested_node_index = static_cast<core::u32>(node_id.low);
     config.last_director_epoch = director_epoch();
     config.io.handshake_timeout = std::chrono::seconds{2};
     config.io.read_timeout = std::chrono::seconds{2};

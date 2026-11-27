@@ -33,8 +33,9 @@ std::optional<gui::Interaction> HardwareMappingPanel::draw_discovery_strip(Frame
   const topology::HardwareDiscovery &discovery = f.runtime.discovery;
   // Render machines found on the network. A card drags onto the map like a
   // palette entry, or a click adds it at a free spot; either way the new
-  // Render Server already carries the machine's name, address, and node
-  // index. A machine already on the map selects its card instead.
+  // Render Server is already bound to the machine and named after it;
+  // dropping it on a card binds it there. A machine already bound selects
+  // its card instead.
   std::optional<gui::Interaction> dragged;
   if (strip.height > 0.0F) {
     ctx.panel(strip, scale(ctx.theme().panel, 0.90F));
@@ -150,14 +151,12 @@ std::optional<gui::Interaction> HardwareMappingPanel::draw_discovery_strip(Frame
       const DiscoveredStatus status =
           discovered_status(map, discovery, machine);
       if (interaction.pressed) {
-        if (status.tone == DiscoveredTone::OnMap) {
-          f.select_device(*status.existing);
-        } else {
-          drag_kind_ = DragKind::Discovered;
-          discovered_drag_ = machine;
-          discovered_press_x_ = ctx.pointer_x();
-          discovered_press_y_ = ctx.pointer_y();
-        }
+        // A bound machine drags too, onto another card (a spare swapped in);
+        // a click without a drag selects its card.
+        drag_kind_ = DragKind::Discovered;
+        discovered_drag_ = machine;
+        discovered_press_x_ = ctx.pointer_x();
+        discovered_press_y_ = ctx.pointer_y();
       }
       const bool dragging_this = drag_kind_ == DragKind::Discovered &&
                                  discovered_key(discovered_drag_) == key;
@@ -189,8 +188,7 @@ std::optional<gui::Interaction> HardwareMappingPanel::draw_discovery_strip(Frame
       ctx.label(gui::Rect{text_x, text_y, text_width, 17.0F},
                 machine.hostname.empty() ? machine.address : machine.hostname,
                 on_map ? ctx.theme().text_muted : ctx.theme().text);
-      std::string where = machine.address + "  node " +
-                          std::to_string(machine.node_index);
+      std::string where = machine.address;
       if (machine.this_machine) {
         where += "  this PC";
       }
@@ -302,13 +300,26 @@ void HardwareMappingPanel::drop_discovered(Frame &f,
                                  grid_x, grid_y};
     request.machine =
         HardwarePlaceMachine{machine.hostname, machine.address,
-                             machine.node_index};
+                             machine.machine_id};
     frame.place = std::move(request);
-    if (const std::optional<core::u32> base =
-            adopted_control_base(map, machine)) {
-      frame.control_port_edit =
-          HardwareControlPortEdit{map.control.node, *base};
+  };
+  // Dropped on a Render Server card: bind the machine to it. The card keeps
+  // its cables, outputs and mapping; the machine leaves any other card.
+  const auto bind_to_card = [&](const topology::HardwareDiscoveredMachine
+                                    &machine) -> bool {
+    for (const topology::HardwareDevice &device : map.devices) {
+      if (device.kind != topology::HardwareDeviceKind::RenderServer ||
+          !hardware_presented_device_bounds(projection, map, device, f.runtime)
+               .contains(ctx.pointer_x(), ctx.pointer_y())) {
+        continue;
+      }
+      frame.property_edit = HardwarePropertyEdit{
+          device.node, std::string{topology::schema::machine_id},
+          doc::PropertyValue{topology::format_machine_id(machine.machine_id)}};
+      f.select_device(device);
+      return true;
     }
+    return false;
   };
   if (drag_kind_ == DragKind::Discovered) {
     // A machine that stopped answering, or a strip that gave way, still has
@@ -322,15 +333,19 @@ void HardwareMappingPanel::drop_discovered(Frame &f,
       const float moved = std::hypot(ctx.pointer_x() - discovered_press_x_,
                                      ctx.pointer_y() - discovered_press_y_);
       if (view.contains(ctx.pointer_x(), ctx.pointer_y())) {
-        const auto [grid_x, grid_y] =
-            unproject_isometric(projection, ctx.pointer_x(), ctx.pointer_y());
-        place_discovered(discovered_drag_, grid_x, grid_y);
+        if (!discovered_drag_.machine_id.valid()) {
+          // Without an ID there is nothing a card could be bound to.
+        } else if (!bind_to_card(discovered_drag_)) {
+          const auto [grid_x, grid_y] =
+              unproject_isometric(projection, ctx.pointer_x(), ctx.pointer_y());
+          place_discovered(discovered_drag_, grid_x, grid_y);
+        }
       } else if (dragged->clicked && moved < link_drag_threshold * 2.0F) {
         const DiscoveredStatus status =
             discovered_status(map, discovery, discovered_drag_);
         if (status.existing != nullptr) {
           f.select_device(*status.existing);
-        } else {
+        } else if (discovered_drag_.machine_id.valid()) {
           const auto [grid_x, grid_y] = free_grid_cell(map);
           place_discovered(discovered_drag_, grid_x, grid_y);
         }

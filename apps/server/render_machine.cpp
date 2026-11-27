@@ -4,6 +4,7 @@
 
 #include <mediaserver/net/cluster_discovery.hpp>
 #include <mediaserver/net/cluster_lifecycle.hpp>
+#include <mediaserver/net/node_assignment.hpp>
 
 #include <asio/ip/address.hpp>
 #include <asio/ip/address_v4.hpp>
@@ -183,16 +184,7 @@ form_error(RenderMachineField field, std::string message) {
 
 } // namespace
 
-std::uint16_t
-render_machine_default_control_port(core::u32 node_index) noexcept {
-    return static_cast<std::uint16_t>(
-        render_machine_base_control_port +
-        std::min(node_index, persist::maximum_render_machine_node_index));
-}
-
-net::Id128 render_machine_node_id(core::u32 node_index) noexcept {
-    return net::Id128{0U, 0x2AU + static_cast<core::u64>(node_index)};
-}
+std::string format_machine_id(net::Id128 id) { return format_id128(id); }
 
 core::Result<RenderMachineConfig, RenderMachineConfigError>
 render_machine_config(const persist::Preferences& stored) {
@@ -214,21 +206,14 @@ render_machine_config(const persist::Preferences& stored) {
                        ") cannot be used. Enter it again.");
     }
     config.director = *director;
-    config.automatic_index = stored.render_machine_node_index == net::automatic_node_index;
-    if (!config.automatic_index && stored.render_machine_node_index >
-        persist::maximum_render_machine_node_index) {
-        return invalid("The saved node index is out of range. Enter it again.");
-    }
-    config.node_index = stored.render_machine_node_index;
-    if (!stored.render_machine_node_id.empty()) {
-        const auto id = parse_id128(stored.render_machine_node_id);
-        if (!id) return invalid("The saved machine identity is invalid. Restore this machine's settings.");
-        config.node_id = *id;
-    } else if (config.automatic_index) {
+    if (stored.render_machine_node_id.empty()) {
         return invalid("Save settings to generate this render machine's identity.");
-    } else {
-        config.node_id = render_machine_node_id(config.node_index);
     }
+    const auto id = parse_id128(stored.render_machine_node_id);
+    if (!id || !*id) {
+        return invalid("The saved machine identity is invalid. Restore this machine's settings.");
+    }
+    config.node_id = *id;
     if (stored.render_machine_control_port > 65'535U) {
         return invalid(
             "The saved control port is out of range. Enter it again.");
@@ -236,7 +221,7 @@ render_machine_config(const persist::Preferences& stored) {
     config.automatic_control_port = stored.render_machine_control_port == 0U;
     config.control_port =
         stored.render_machine_control_port == 0U
-            ? render_machine_default_control_port(config.node_index)
+            ? render_machine_base_control_port
             : static_cast<std::uint16_t>(stored.render_machine_control_port);
     const auto show = parse_id128(stored.render_machine_show_id);
     if (!stored.render_machine_show_id.empty() && !show) {
@@ -270,7 +255,7 @@ render_machine_child_arguments(const RenderMachineConfig& config) {
                                      ? std::string{"auto"}
                                      : endpoint_text(config.director)),
         "--show-id=" + (config.show_id ? format_id128(config.show_id) : std::string{"auto"}),
-        "--node-id=" + format_id128(config.node_id ? config.node_id : render_machine_node_id(config.node_index)),
+        "--node-id=" + format_id128(config.node_id),
         "--node-incarnation=" + std::string{render_node_incarnation},
         "--playback",
         "--output",
@@ -307,7 +292,7 @@ render_machine_agent_config(const RenderMachineConfig& config,
     LifecycleAgentConfig agent{};
     agent.listen = asio::ip::tcp::endpoint{asio::ip::address_v4::any(),
                                            config.control_port};
-    agent.node_index = config.node_index;
+    agent.machine_id = config.node_id;
     agent.secret = config.lifecycle_key;
     agent.child = executable;
     agent.child_arguments = render_machine_child_arguments(config);
@@ -328,10 +313,6 @@ RenderMachineForm render_machine_form(const persist::Preferences& stored) {
         if (stored.render_machine_director != "auto") {
             form.director_address = stored.render_machine_director;
         }
-    }
-    if (!stored.render_machine_director.empty() &&
-        stored.render_machine_node_index != net::automatic_node_index) {
-        form.node_index = std::to_string(stored.render_machine_node_index);
     }
     if (stored.render_machine_control_port != 0U) {
         form.control_port = std::to_string(stored.render_machine_control_port);
@@ -387,16 +368,6 @@ apply_render_machine_form(const RenderMachineForm& form,
                           "192.168.1.20.");
     }
 
-    const auto node_index = trim(form.node_index).empty()
-        ? std::optional<std::uint32_t>{net::automatic_node_index}
-        : parse_decimal(trim(form.node_index), persist::maximum_render_machine_node_index);
-    if (!node_index) {
-        return form_error(RenderMachineField::NodeIndex,
-                          "The node index is a whole number from 0 to 4095: "
-                          "0 for the first render machine, 1 for the next, "
-                          "and so on.");
-    }
-
     std::uint32_t control_port = 0U;
     if (const std::string_view typed = trim(form.control_port); !typed.empty()) {
         const auto parsed = parse_decimal(typed, 65'535U);
@@ -432,17 +403,11 @@ apply_render_machine_form(const RenderMachineForm& form,
                 : net::lifecycle_key_from_password(form.password);
     }
     if (stored.render_machine_node_id.empty()) {
-        // A configured machine already has an index-derived session identity.
-        // Keep that identity when clearing overrides so its editor assignment
-        // and existing output binding survive the change to automatic setup.
-        const auto id = !stored.render_machine_director.empty() &&
-                        stored.render_machine_node_index <= persist::maximum_render_machine_node_index
-            ? render_machine_node_id(stored.render_machine_node_index)
-            : net::new_render_machine_id();
-        stored.render_machine_node_id = format_id128(id);
+        // Generated once and kept: the project's Render Server card is bound
+        // to this ID, so changing it means binding the card again.
+        stored.render_machine_node_id = format_id128(net::new_render_machine_id());
     }
     stored.render_machine_director = automatic ? "auto" : endpoint_text(*director);
-    stored.render_machine_node_index = *node_index;
     stored.render_machine_control_port = control_port;
     stored.render_machine_show_id = std::move(show_id);
     return core::Result<persist::Preferences, RenderMachineFormError>::success(

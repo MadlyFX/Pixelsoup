@@ -79,6 +79,7 @@ add_library(mediaserver_server STATIC
     render_machine_panel.cpp
     render_machine_system.cpp
     render_machine_window.cpp
+    render_server_directory.cpp
     renderer_lockstep.cpp
     scene_duplicate.cpp
     source_range_edit.cpp
@@ -208,6 +209,7 @@ if(BUILD_TESTING)
     mediaserver_server_test(managed_process)
     mediaserver_server_test(model_source_authoring)
     mediaserver_server_test(output_deployment)
+    mediaserver_server_test(render_server_directory)
     mediaserver_server_test(output_media_runtime)
     mediaserver_server_test(output_playback_buffer)
     mediaserver_server_test(output_window_config)

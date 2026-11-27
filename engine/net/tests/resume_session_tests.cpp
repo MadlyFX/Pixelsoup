@@ -111,16 +111,16 @@ private:
 
 class TestLeaseAuthority final : public net::NodeSessionLeaseAuthority {
 public:
-    [[nodiscard]] bool claim(
+    [[nodiscard]] net::NodeLeaseClaim claim(
         const net::NodeSessionIdentity& identity,
         net::Id128 session_id) noexcept override {
         ++claims;
         if (!allow || active_identity.has_value()) {
-            return false;
+            return net::NodeLeaseClaim::InUse;
         }
         active_identity = identity;
         active_session = session_id;
-        return true;
+        return net::NodeLeaseClaim::Claimed;
     }
 
     void release(
@@ -753,17 +753,121 @@ void duplicate_node_lease_is_rejected_before_welcome() {
     RESUME_CHECK(node_failure != nullptr);
     RESUME_CHECK(director_failure != nullptr);
     RESUME_CHECK(node_failure->code == net::SessionProtocolErrorCode::PeerRejected);
+    // Its own code: another session holds this machine ID.
+    RESUME_CHECK(node_failure->reject_code == net::RejectCode::NodeIdInUse);
     RESUME_CHECK(
-        node_failure->reject_code == net::RejectCode::NodeLeaseRejected);
-    RESUME_CHECK(
-        director_failure->code
-        == net::SessionProtocolErrorCode::NodeLeaseRejected);
-    RESUME_CHECK(
-        director_failure->reject_code == net::RejectCode::NodeLeaseRejected);
+        director_failure->code == net::SessionProtocolErrorCode::NodeIdInUse);
+    RESUME_CHECK(director_failure->reject_code == net::RejectCode::NodeIdInUse);
     RESUME_CHECK(leases.claims == 1U);
     RESUME_CHECK(leases.releases == 0U);
     RESUME_CHECK(!director_session.peer_identity().has_value());
     RESUME_CHECK(node_bus.cursor() == genesis_cursor());
+}
+
+void the_welcome_names_the_card_the_resolver_finds() {
+    TempWal temporary;
+    auto log = open_log(temporary.path());
+    command::DirectorScheduler scheduler;
+    persist::DurableDirector durable{scheduler, log};
+    command::NodeCommandBus node_bus;
+    TcpPair pair;
+    TestLeaseAuthority leases;
+    auto config = director_config(112U);
+    net::Id128 asked_machine{};
+    core::u32 asked_index{};
+    config.assign_node = [&](net::Id128 machine, core::u32 requested) {
+        asked_machine = machine;
+        asked_index = requested;
+        return net::NodeAssignment{net::NodeAssignmentStatus::Assigned,
+                                   0x4D2ULL, 37U};
+    };
+    net::DirectorResumeSession director_session{
+        pair.take_director(), std::move(config), durable, leases};
+    net::NodeResumeSession node_session{
+        pair.take_node(), node_bus, node_config()};
+    ResumeCapture director_capture;
+    auto worker = start_director_resume(director_session, director_capture);
+    auto node_result = node_session.resume();
+    finish_thread(worker, director_capture);
+
+    RESUME_CHECK(node_result);
+    // The hello carries the machine ID and asks for no window.
+    RESUME_CHECK(asked_machine == id(10U));
+    RESUME_CHECK(asked_index == net::no_requested_node_index);
+    RESUME_CHECK(node_session.assignment() ==
+                 (net::NodeAssignment{net::NodeAssignmentStatus::Assigned,
+                                      0x4D2ULL, 37U}));
+    RESUME_CHECK(director_session.peer_node_index() ==
+                 std::optional<core::u32>{37U});
+    RESUME_CHECK(director_session.peer_render_server() == 0x4D2ULL);
+    RESUME_CHECK(director_session.assignment_current());
+    node_session.close();
+    director_session.close();
+}
+
+void an_unassigned_machine_stands_by_before_any_lease() {
+    TempWal temporary;
+    auto log = open_log(temporary.path());
+    command::DirectorScheduler scheduler;
+    persist::DurableDirector durable{scheduler, log};
+    command::NodeCommandBus node_bus;
+    TcpPair pair;
+    TestLeaseAuthority leases;
+    auto config = director_config(113U);
+    config.assign_node = [](net::Id128, core::u32) {
+        return net::NodeAssignment{};
+    };
+    net::DirectorResumeSession director_session{
+        pair.take_director(), std::move(config), durable, leases};
+    auto node_settings = node_config();
+    node_settings.requested_node_index = 6U;
+    net::NodeResumeSession node_session{pair.take_node(), node_bus,
+                                        std::move(node_settings)};
+    ResumeCapture director_capture;
+    auto worker = start_director_resume(director_session, director_capture);
+    auto node_result = node_session.resume();
+    finish_thread(worker, director_capture);
+
+    RESUME_CHECK(!node_result);
+    const auto* node_failure = protocol_failure(node_result);
+    const auto* director_failure = protocol_failure(*director_capture.result);
+    RESUME_CHECK(node_failure != nullptr);
+    RESUME_CHECK(director_failure != nullptr);
+    RESUME_CHECK(node_failure->reject_code == net::RejectCode::NodeStandby);
+    RESUME_CHECK(
+        director_failure->code == net::SessionProtocolErrorCode::NodeStandby);
+    // Standing by takes no lease, so it never blocks a later assignment.
+    RESUME_CHECK(leases.claims == 0U);
+    RESUME_CHECK(!director_session.peer_identity().has_value());
+    RESUME_CHECK(node_bus.cursor() == genesis_cursor());
+}
+
+void without_a_resolver_a_node_gets_the_window_it_asked_for() {
+    TempWal temporary;
+    auto log = open_log(temporary.path());
+    command::DirectorScheduler scheduler;
+    persist::DurableDirector durable{scheduler, log};
+    command::NodeCommandBus node_bus;
+    TcpPair pair;
+    TestLeaseAuthority leases;
+    net::DirectorResumeSession director_session{
+        pair.take_director(), director_config(114U), durable, leases};
+    auto node_settings = node_config();
+    node_settings.requested_node_index = 3U;
+    net::NodeResumeSession node_session{pair.take_node(), node_bus,
+                                        std::move(node_settings)};
+    ResumeCapture director_capture;
+    auto worker = start_director_resume(director_session, director_capture);
+    auto node_result = node_session.resume();
+    finish_thread(worker, director_capture);
+
+    RESUME_CHECK(node_result);
+    RESUME_CHECK(node_session.assignment().node_index == 3U);
+    RESUME_CHECK(node_session.assignment().render_server == 0U);
+    RESUME_CHECK(director_session.peer_node_index() ==
+                 std::optional<core::u32>{3U});
+    node_session.close();
+    director_session.close();
 }
 
 void bounded_lease_registry_fences_incarnations_and_stale_release() {
@@ -773,20 +877,24 @@ void bounded_lease_registry_fences_incarnations_and_stale_release() {
     const net::NodeSessionIdentity second{show_id(), id(20U), id(21U)};
     const net::NodeSessionIdentity third{show_id(), id(30U), id(31U)};
 
-    RESUME_CHECK(registry.claim(first, id(100U)));
+    RESUME_CHECK(registry.claim(first, id(100U)) == net::NodeLeaseClaim::Claimed);
     RESUME_CHECK(registry.owns(first, id(100U)));
     RESUME_CHECK(registry.active_sessions() == 1U);
-    RESUME_CHECK(!registry.claim(replacement, id(101U)));
-    RESUME_CHECK(!registry.claim(second, id(100U)));
-    RESUME_CHECK(registry.claim(second, id(102U)));
-    RESUME_CHECK(!registry.claim(third, id(103U)));
+    // The same machine ID from another session is in use, whatever its
+    // incarnation; so is a reused session ID.
+    RESUME_CHECK(registry.claim(replacement, id(101U)) == net::NodeLeaseClaim::InUse);
+    RESUME_CHECK(registry.claim(second, id(100U)) == net::NodeLeaseClaim::InUse);
+    RESUME_CHECK(registry.claim(second, id(102U)) == net::NodeLeaseClaim::Claimed);
+    RESUME_CHECK(registry.claim(third, id(103U)) == net::NodeLeaseClaim::Full);
+    RESUME_CHECK(registry.claim({show_id(), {}, id(41U)}, id(104U)) ==
+                 net::NodeLeaseClaim::Invalid);
 
     registry.release(replacement, id(101U));
     RESUME_CHECK(registry.owns(first, id(100U)));
     RESUME_CHECK(registry.active_sessions() == 2U);
     registry.release(first, id(100U));
     RESUME_CHECK(!registry.owns(first, id(100U)));
-    RESUME_CHECK(registry.claim(replacement, id(101U)));
+    RESUME_CHECK(registry.claim(replacement, id(101U)) == net::NodeLeaseClaim::Claimed);
     RESUME_CHECK(registry.owns(replacement, id(101U)));
     RESUME_CHECK(registry.active_sessions() == 2U);
 }
@@ -1542,6 +1650,12 @@ int main() {
         {"show and cursor rejects", &show_mismatch_and_cursor_ahead_are_rejected},
         {"duplicate node lease reject",
          &duplicate_node_lease_is_rejected_before_welcome},
+        {"the welcome names the card the resolver finds",
+         &the_welcome_names_the_card_the_resolver_finds},
+        {"an unassigned machine stands by before any lease",
+         &an_unassigned_machine_stands_by_before_any_lease},
+        {"without a resolver a node gets the window it asked for",
+         &without_a_resolver_a_node_gets_the_window_it_asked_for},
         {"bounded node lease registry",
          &bounded_lease_registry_fences_incarnations_and_stale_release},
         {"live durable frame", &live_durable_batch_requires_explicit_node_commit},

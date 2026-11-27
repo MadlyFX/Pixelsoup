@@ -75,7 +75,8 @@ struct PacketBudget final {
     case RejectCode::CapacityExceeded:
     case RejectCode::ProtocolError:
     case RejectCode::ServerShutdown:
-    case RejectCode::NodeLeaseRejected:
+    case RejectCode::NodeIdInUse:
+    case RejectCode::NodeStandby:
         return true;
     case RejectCode::None:
     default:
@@ -87,7 +88,8 @@ struct PacketBudget final {
     return value.min_version != 0U && value.max_version >= value.min_version
         && static_cast<bool>(value.show_id) && static_cast<bool>(value.node_id)
         && static_cast<bool>(value.incarnation)
-        && value.node_index <= max_session_node_index
+        && (value.requested_node_index <= max_session_node_index
+            || value.requested_node_index == no_requested_node_index)
         && valid_cursor(value.cursor)
         && valid_limits(value.limits);
 }
@@ -97,7 +99,8 @@ struct PacketBudget final {
         || !static_cast<bool>(value.show_id) || !static_cast<bool>(value.session_id)
         || !static_cast<bool>(value.director_epoch) || !valid_mode(value.mode)
         || !valid_progress(value.accepted_from, value.target)
-        || !valid_limits(value.limits)) {
+        || !valid_limits(value.limits)
+        || value.node_index > max_session_node_index) {
         return false;
     }
     if (value.mode == ResumeMode::UpToDate) {
@@ -727,7 +730,7 @@ core::Result<std::vector<std::byte>, SessionEncodeError> encode_session(
                    &show,
                    &node,
                    &incarnation,
-                   hello->node_index,
+                   hello->requested_node_index,
                    &epoch,
                    &cursor,
                    hello->force_checkpoint,
@@ -750,7 +753,9 @@ core::Result<std::vector<std::byte>, SessionEncodeError> encode_session(
                    static_cast<fb::ResumeMode>(welcome->mode),
                    &accepted,
                    &target,
-                   &negotiated_limits)
+                   &negotiated_limits,
+                   welcome->render_server,
+                   welcome->node_index)
                    .Union();
     } else if (const auto* frame_batch = std::get_if<FrameBatch>(&message)) {
         std::vector<flatbuffers::Offset<fb::Packet>> packets;
@@ -1159,7 +1164,7 @@ core::Result<SessionMessage, SessionDecodeError> decode_session(
             decode_id(*source->show_id()),
             decode_id(*source->node_id()),
             decode_id(*source->incarnation()),
-            source->node_index(),
+            source->requested_node_index(),
             decode_id(*source->last_director_epoch()),
             decode_cursor(*source->cursor()),
             source->force_checkpoint(),
@@ -1189,6 +1194,8 @@ core::Result<SessionMessage, SessionDecodeError> decode_session(
             decode_cursor(*source->accepted_from()),
             decode_cursor(*source->target()),
             decode_limits(*source->limits()),
+            source->render_server(),
+            source->node_index(),
         };
         if (!valid_server_welcome(value)) {
             return core::Result<SessionMessage, SessionDecodeError>::failure(

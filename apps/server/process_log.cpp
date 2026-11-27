@@ -361,12 +361,115 @@ std::filesystem::path default_log_directory() {
     }
 }
 
-std::string node_process_log_name(core::u32 node_index) {
-    return "node-" + std::to_string(node_index);
+namespace {
+
+[[nodiscard]] std::string_view
+assignment_state_word(NodeAssignmentState state) noexcept {
+    switch (state) {
+    case NodeAssignmentState::Connecting:
+        return "connecting";
+    case NodeAssignmentState::Standby:
+        return "standby";
+    case NodeAssignmentState::Assigned:
+        return "assigned";
+    case NodeAssignmentState::Unknown:
+        break;
+    }
+    return "unknown";
 }
 
-std::string agent_process_log_name(core::u32 node_index) {
-    return "agent-" + std::to_string(node_index);
+} // namespace
+
+std::filesystem::path
+node_assignment_state_file(const std::filesystem::path& directory,
+                           std::string_view name) {
+    if (directory.empty()) {
+        return {};
+    }
+    return directory / (std::string{name} + ".state");
+}
+
+bool write_node_assignment_state(const std::filesystem::path& directory,
+                                 std::string_view name,
+                                 NodeAssignmentState state) noexcept {
+    try {
+        const std::filesystem::path file =
+            node_assignment_state_file(directory, name);
+        if (file.empty()) {
+            return false;
+        }
+        std::filesystem::path temporary = file;
+        temporary += ".tmp";
+        {
+            std::FILE* out = nullptr;
+#if defined(_WIN32)
+            if (_wfopen_s(&out, temporary.c_str(), L"wb") != 0) {
+                out = nullptr;
+            }
+#else
+            out = std::fopen(temporary.c_str(), "wb");
+#endif
+            if (out == nullptr) {
+                return false;
+            }
+            const std::string_view word = assignment_state_word(state);
+            const bool written =
+                std::fwrite(word.data(), 1U, word.size(), out) == word.size();
+            const bool closed = std::fclose(out) == 0;
+            if (!written || !closed) {
+                return false;
+            }
+        }
+        std::error_code error;
+        std::filesystem::rename(temporary, file, error);
+        return !error;
+    } catch (...) {
+        return false;
+    }
+}
+
+NodeAssignmentState
+read_node_assignment_state(const std::filesystem::path& directory,
+                           std::string_view name) noexcept {
+    try {
+        const std::filesystem::path file =
+            node_assignment_state_file(directory, name);
+        if (file.empty()) {
+            return NodeAssignmentState::Unknown;
+        }
+        std::FILE* in = nullptr;
+#if defined(_WIN32)
+        if (_wfopen_s(&in, file.c_str(), L"rb") != 0) {
+            in = nullptr;
+        }
+#else
+        in = std::fopen(file.c_str(), "rb");
+#endif
+        if (in == nullptr) {
+            return NodeAssignmentState::Unknown;
+        }
+        std::array<char, 16U> buffer{};
+        const std::size_t read = std::fread(buffer.data(), 1U, buffer.size(), in);
+        std::fclose(in);
+        const std::string_view word{buffer.data(), read};
+        for (const NodeAssignmentState state :
+             {NodeAssignmentState::Connecting, NodeAssignmentState::Standby,
+              NodeAssignmentState::Assigned}) {
+            if (word == assignment_state_word(state)) {
+                return state;
+            }
+        }
+    } catch (...) {
+    }
+    return NodeAssignmentState::Unknown;
+}
+
+std::string node_process_log_name(std::optional<core::u32> node_index) {
+    return node_index ? "node-" + std::to_string(*node_index) : std::string{"node"};
+}
+
+std::string agent_process_log_name(std::optional<core::u32> node_index) {
+    return node_index ? "agent-" + std::to_string(*node_index) : std::string{"agent"};
 }
 
 namespace detail {

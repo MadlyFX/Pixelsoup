@@ -601,12 +601,180 @@ void a_shared_output_keeps_its_binding_until_its_last_cable() {
     AUTHOR_CHECK(!scheduler.projected_document().contains(doc::NodeId{70U}));
 }
 
+
+constexpr std::string_view wall_machine = "11112222333344445555666677778888";
+constexpr std::string_view spare_machine = "0A0B0C0D0E0F10111213141516171819";
+
+[[nodiscard]] doc::Node output_binding(core::u64 id, core::u64 server) {
+    doc::Node binding = node(id, schema::output_binding_type);
+    put(binding, schema::render_server, static_cast<std::int64_t>(server));
+    put(binding, schema::logical_port, std::int64_t{1});
+    put(binding, schema::feed_index, std::int64_t{4});
+    put(binding, schema::display_adapter_id, std::string{"00000000000000a1"});
+    put(binding, schema::display_target_id, std::int64_t{7});
+    put(binding, schema::connector_instance, std::int64_t{1});
+    return binding;
+}
+
+// The cluster with card 10 bound to the wall machine, an output binding on
+// it, and a manual address left from before machines were bound by ID.
+[[nodiscard]] doc::Root bound_cluster() {
+    doc::Root root = cluster();
+    doc::Node wall = *root.get(doc::NodeId{10U});
+    put(wall, schema::machine_id, std::string{wall_machine});
+    put(wall, schema::address, std::string{"192.0.2.10"});
+    root = root.set(wall);
+    root = root.set(output_binding(60U, 10U));
+    return root;
+}
+
+[[nodiscard]] editor::HardwarePropertyEdit
+bind_machine(core::u64 card, std::string_view machine, core::u64 gesture) {
+    return editor::HardwarePropertyEdit{doc::NodeId{card},
+                                        std::string{schema::machine_id},
+                                        doc::PropertyValue{std::string{machine}},
+                                        gesture};
+}
+
+void take_out_of_show_is_one_undoable_edit() {
+    cmd::DirectorScheduler scheduler{bound_cluster()};
+    AUTHOR_CHECK(topology::cluster_render_servers(
+                     hardware_of(scheduler.projected_document()))
+                     .size() == 2U);
+    AUTHOR_CHECK(app::schedule_hardware_property(
+        scheduler,
+        editor::HardwarePropertyEdit{doc::NodeId{10U},
+                                     std::string{schema::in_use},
+                                     doc::PropertyValue{false}, 90U},
+        cmd::FrameNumber{1U}));
+    const topology::HardwareMap out = hardware_of(scheduler.projected_document());
+    const auto members = topology::cluster_render_servers(out);
+    AUTHOR_CHECK(members.size() == 1U);
+    AUTHOR_CHECK(members.front()->node == doc::NodeId{11U});
+    // Its cable, output binding and machine stay on the card.
+    AUTHOR_CHECK(out.link(doc::NodeId{40U}) != nullptr);
+    AUTHOR_CHECK(out.output_binding(doc::NodeId{60U}) != nullptr);
+    AUTHOR_CHECK(out.device(doc::NodeId{10U})->machine_id.valid());
+    AUTHOR_CHECK(scheduler.undo_depth(hardware_context) == 1U);
+
+    AUTHOR_CHECK(scheduler.schedule_undo(hardware_context,
+                                         cmd::TransactionId{91U},
+                                         cmd::FrameNumber{2U}));
+    AUTHOR_CHECK(topology::cluster_render_servers(
+                     hardware_of(scheduler.projected_document()))
+                     .size() == 2U);
+
+    // Only a boolean switches a card, and only a Render Server has one.
+    AUTHOR_CHECK(app::schedule_hardware_property(
+        scheduler,
+        editor::HardwarePropertyEdit{doc::NodeId{10U},
+                                     std::string{schema::in_use},
+                                     doc::PropertyValue{std::int64_t{0}}, 92U},
+        cmd::FrameNumber{3U}));
+    AUTHOR_CHECK(app::schedule_hardware_property(
+        scheduler,
+        editor::HardwarePropertyEdit{doc::NodeId{30U},
+                                     std::string{schema::in_use},
+                                     doc::PropertyValue{false}, 93U},
+        cmd::FrameNumber{3U}));
+    AUTHOR_CHECK(scheduler.undo_depth(hardware_context) == 0U);
+}
+
+void rebinding_a_card_changes_only_its_machine() {
+    cmd::DirectorScheduler scheduler{bound_cluster()};
+    const doc::Root before = scheduler.projected_document();
+    AUTHOR_CHECK(app::schedule_hardware_property(
+        scheduler, bind_machine(10U, spare_machine, 94U), cmd::FrameNumber{1U}));
+    const doc::Root &after = scheduler.projected_document();
+    // The output binding and cables are the same nodes, byte for byte.
+    for (const core::u64 id : {60U, 40U, 41U, 30U, 31U, 11U}) {
+        AUTHOR_CHECK(*after.get(doc::NodeId{id}) ==
+                     *before.get(doc::NodeId{id}));
+    }
+    const topology::HardwareMap map = hardware_of(after);
+    const topology::HardwareDevice *const card = map.device(doc::NodeId{10U});
+    AUTHOR_CHECK(card->machine_id ==
+                 topology::parse_machine_id(spare_machine).value());
+    // Bound by ID, it is reached where discovery finds it, not at the old
+    // manual address; its slot is unchanged.
+    AUTHOR_CHECK(card->address.empty());
+    AUTHOR_CHECK(card->node_index == 3U);
+    AUTHOR_CHECK(card->name == "Render 3");
+    AUTHOR_CHECK(scheduler.undo_depth(hardware_context) == 1U);
+
+    // A malformed ID authors nothing; an empty one unbinds.
+    AUTHOR_CHECK(app::schedule_hardware_property(
+        scheduler, bind_machine(10U, "not-a-machine", 95U), cmd::FrameNumber{2U}));
+    AUTHOR_CHECK(scheduler.undo_depth(hardware_context) == 1U);
+    AUTHOR_CHECK(app::schedule_hardware_property(
+        scheduler, bind_machine(10U, "", 96U), cmd::FrameNumber{2U}));
+    AUTHOR_CHECK(!hardware_of(scheduler.projected_document())
+                      .device(doc::NodeId{10U})
+                      ->machine_id.valid());
+}
+
+void a_machine_leaves_its_old_card_in_the_same_undo() {
+    cmd::DirectorScheduler scheduler{bound_cluster()};
+    // Today's machine for the wall drives card 11 instead.
+    AUTHOR_CHECK(app::schedule_hardware_property(
+        scheduler, bind_machine(11U, wall_machine, 97U), cmd::FrameNumber{1U}));
+    const topology::HardwareMap moved =
+        hardware_of(scheduler.projected_document());
+    const auto id = topology::parse_machine_id(wall_machine).value();
+    AUTHOR_CHECK(topology::render_server_for_machine(moved, id) ==
+                 moved.device(doc::NodeId{11U}));
+    AUTHOR_CHECK(!moved.device(doc::NodeId{10U})->machine_id.valid());
+    AUTHOR_CHECK(scheduler.undo_depth(hardware_context) == 1U);
+
+    AUTHOR_CHECK(scheduler.schedule_undo(hardware_context,
+                                         cmd::TransactionId{98U},
+                                         cmd::FrameNumber{2U}));
+    const topology::HardwareMap restored =
+        hardware_of(scheduler.projected_document());
+    AUTHOR_CHECK(topology::render_server_for_machine(restored, id) ==
+                 restored.device(doc::NodeId{10U}));
+    AUTHOR_CHECK(!restored.device(doc::NodeId{11U})->machine_id.valid());
+}
+
+void a_card_placed_for_a_found_machine_is_bound_on_a_free_slot() {
+    cmd::DirectorScheduler scheduler{bound_cluster()};
+    editor::HardwarePlaceRequest request{
+        topology::HardwareDeviceKind::RenderServer, 6, 6, 99U, {}};
+    request.machine = editor::HardwarePlaceMachine{
+        "SPARE-1", "192.0.2.77",
+        topology::parse_machine_id(wall_machine).value()};
+    AUTHOR_CHECK(app::schedule_hardware_place(scheduler, request,
+                                              doc::NodeId{70U},
+                                              cmd::FrameNumber{1U}));
+    const topology::HardwareMap map =
+        hardware_of(scheduler.projected_document());
+    const topology::HardwareDevice *const placed = map.device(doc::NodeId{70U});
+    AUTHOR_CHECK(placed != nullptr);
+    AUTHOR_CHECK(placed->name == "SPARE-1");
+    AUTHOR_CHECK(placed->machine_id ==
+                 topology::parse_machine_id(wall_machine).value());
+    AUTHOR_CHECK(placed->address.empty());
+    // A slot no other card uses (3 and 8 are taken).
+    AUTHOR_CHECK(placed->node_index == 0U);
+    // The machine drives one card: it left card 10 in the same undo.
+    AUTHOR_CHECK(!map.device(doc::NodeId{10U})->machine_id.valid());
+    AUTHOR_CHECK(scheduler.undo_depth(hardware_context) == 1U);
+}
+
 struct Case final {
     const char *name;
     void (*function)();
 };
 
-constexpr std::array<Case, 11U> cases{{
+constexpr std::array<Case, 15U> cases{{
+    {"take out of show is one undoable edit",
+     &take_out_of_show_is_one_undoable_edit},
+    {"rebinding a card changes only its machine",
+     &rebinding_a_card_changes_only_its_machine},
+    {"a machine leaves its old card in the same undo",
+     &a_machine_leaves_its_old_card_in_the_same_undo},
+    {"a card placed for a found machine is bound on a free slot",
+     &a_card_placed_for_a_found_machine_is_bound_on_a_free_slot},
     {"a typed rate is stored as an exact fraction",
      &a_typed_rate_is_stored_as_an_exact_fraction},
     {"a processor's reported walls are placed cabled in one undo",

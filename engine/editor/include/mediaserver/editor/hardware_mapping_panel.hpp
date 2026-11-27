@@ -101,9 +101,8 @@ hardware_discovered_card_bounds(const gui::Rect &bounds,
                                 const topology::HardwareDiscovery &discovery,
                                 std::size_t index) noexcept;
 
-// The Render Server card already describing a discovered machine: the same
-// node index at one of the addresses it answered from (a blank or loopback
-// address for this machine). Null when it is not on the map.
+// The Render Server card a discovered machine is bound to, by machine ID.
+// Null when no card is.
 [[nodiscard]] const topology::HardwareDevice *
 hardware_discovered_device(const topology::HardwareMap &map,
                            const topology::HardwareDiscoveredMachine &machine) noexcept;
@@ -174,11 +173,12 @@ struct HardwareSelection final {
 };
 
 // A render machine found on the network. The card placed for it starts out
-// describing that machine instead of a blank Render Server.
+// bound to that machine and named after it. A processor found on the network
+// has no machine ID and keeps its address on the card.
 struct HardwarePlaceMachine final {
   std::string name;
   std::string address;
-  core::u32 node_index{};
+  topology::HardwareMachineId machine_id{};
 
   bool operator==(const HardwarePlaceMachine &) const = default;
 };
@@ -189,7 +189,8 @@ struct HardwarePlaceRequest final {
   core::i32 grid_y{};
   core::u64 gesture{};
   // A render machine, or a processor found on the network: the card starts
-  // with its name and address (and, for a machine, its node index).
+  // with its name and, for a machine, is bound to its machine ID (discovery
+  // supplies the address); a processor keeps its address.
   std::optional<HardwarePlaceMachine> machine;
   // LED Processors only: the protocol the card is reached by.
   topology::HardwareProcessorProtocol protocol{

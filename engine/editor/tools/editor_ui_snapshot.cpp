@@ -533,11 +533,11 @@ HardwareStage hardware_stage() {
   };
   topology::HardwareDevice render_a =
       device(2U, Kind::RenderServer, "Render A", -3, -1);
-  render_a.address = "192.168.0.21";
+  render_a.machine_id = topology::HardwareMachineId{0x5EEDU, 0xA0U};
   render_a.main_node = true;
   topology::HardwareDevice render_b =
       device(3U, Kind::RenderServer, "Render B", 2, 5);
-  render_b.address = "192.168.0.22";
+  render_b.machine_id = topology::HardwareMachineId{0x5EEDU, 0xB0U};
   render_b.node_index = 1U;
   topology::HardwareDevice novastar =
       device(4U, Kind::LedProcessor, "MX40 Pro", 1, -4);
@@ -677,8 +677,8 @@ HardwareStage hardware_stage() {
   found.hostname = "RENDER-C";
   found.address = "192.168.0.23";
   found.addresses = {found.address};
-  found.node_index = 2U;
-  found.control_port = 47'842U;
+  found.machine_id = topology::HardwareMachineId{0x5EEDU, 0xC0U};
+  found.control_port = 47'840U;
   discovery.machines = {found};
   topology::HardwareDiscoveredProcessor spare{};
   spare.name = "MX40 Pro_002311";

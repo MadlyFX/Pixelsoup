@@ -442,9 +442,14 @@ public:
         ClusterLifecycleCommand command) noexcept = 0;
 };
 
+// A listener with this node index answers requests for any node: a render
+// machine's agent, whose slot is whatever its Render Server card has.
+inline constexpr core::u32 any_lifecycle_node_index = 0xffff'ffffU;
+
 struct ClusterLifecycleServiceConfig final {
     asio::ip::tcp::endpoint bind_endpoint{
         asio::ip::address_v4::loopback(), 47840U};
+    // The node this listener serves, or any_lifecycle_node_index.
     core::u32 node_index{};
     // Supplied from a machine-local secret file (32-256 bytes). It is never
     // persisted in a project and never sent over the network.

@@ -40,13 +40,15 @@ constexpr auto connect_poll_interval = std::chrono::milliseconds{2};
         && static_cast<bool>(session.show_id)
         && static_cast<bool>(session.node_id)
         && static_cast<bool>(session.incarnation)
-        && session.node_index <= max_session_node_index
+        && (session.requested_node_index <= max_session_node_index
+            || session.requested_node_index == no_requested_node_index)
         && !session.io.admission_budget
         && config.max_receive_bytes >= codec.max_message_bytes
         && config.connect_timeout > zero
         && config.reconnect_initial_delay > zero
         && config.reconnect_max_delay >= config.reconnect_initial_delay
         && config.lease_rejection_timeout >= zero
+        && config.standby_retry_interval > zero
         && session.io.handshake_timeout >= zero
         && session.io.read_timeout >= zero
         && session.io.write_timeout > zero
@@ -73,6 +75,33 @@ struct FailureDecision final {
     NodeSessionServiceFailure failure{NodeSessionServiceFailure::Protocol};
 };
 
+[[nodiscard]] const char* reject_reason(RejectCode code) noexcept {
+    switch (code) {
+    case RejectCode::UnsupportedVersion:
+        return "the editor runs a different version";
+    case RejectCode::ShowMismatch:
+        return "the editor runs a different show";
+    case RejectCode::InvalidCursor:
+        return "this node is ahead of the editor";
+    case RejectCode::ResumeUnavailable:
+        return "the editor cannot resume this node";
+    case RejectCode::CapacityExceeded:
+        return "the editor has no session free";
+    case RejectCode::ProtocolError:
+        return "the editor found the hello invalid";
+    case RejectCode::ServerShutdown:
+        return "the editor is shutting down";
+    case RejectCode::NodeIdInUse:
+        return "another session holds this machine ID: an earlier run that "
+               "has not timed out, or a second PC with copied settings";
+    case RejectCode::NodeStandby:
+        return "no Render Server card in use is bound to this machine";
+    case RejectCode::None:
+    default:
+        return "unknown reason";
+    }
+}
+
 // A terminal protocol fault stops the render process, and the operator only
 // sees "reason 5". Say which error ended the session, in numbers the source
 // can be searched for, so the node log names the cause.
@@ -86,9 +115,10 @@ void report_terminal_session_error(const char* where,
                    std::get_if<SessionProtocolFailure>(&error)) {
         if (protocol->reject_code.has_value()) {
             std::fprintf(stderr,
-                         "node session %s: protocol error %u (peer reject %u)\n",
+                         "node session %s: protocol error %u (peer reject %u: %s)\n",
                          where, static_cast<unsigned>(protocol->code),
-                         static_cast<unsigned>(*protocol->reject_code));
+                         static_cast<unsigned>(*protocol->reject_code),
+                         reject_reason(*protocol->reject_code));
         } else {
             std::fprintf(stderr, "node session %s: protocol error %u\n", where,
                          static_cast<unsigned>(protocol->code));
@@ -122,10 +152,15 @@ void report_terminal_session_error(const char* where,
     if (protocol == nullptr) {
         return {false, NodeSessionServiceFailure::Protocol};
     }
-    if (protocol->code == SessionProtocolErrorCode::NodeLeaseRejected
+    if (protocol->code == SessionProtocolErrorCode::NodeIdInUse
         || (protocol->code == SessionProtocolErrorCode::PeerRejected
-            && protocol->reject_code == RejectCode::NodeLeaseRejected)) {
-        return {false, NodeSessionServiceFailure::LeaseRejected};
+            && protocol->reject_code == RejectCode::NodeIdInUse)) {
+        return {false, NodeSessionServiceFailure::MachineIdInUse};
+    }
+    if (protocol->code == SessionProtocolErrorCode::NodeStandby
+        || (protocol->code == SessionProtocolErrorCode::PeerRejected
+            && protocol->reject_code == RejectCode::NodeStandby)) {
+        return {true, NodeSessionServiceFailure::Standby};
     }
     if (protocol->code == SessionProtocolErrorCode::PeerRejected
         && protocol->reject_code == RejectCode::CapacityExceeded) {
@@ -512,7 +547,28 @@ public:
                         force_checkpoint = true;
                         decision.retry = true;
                     }
-                    if (decision.failure == NodeSessionServiceFailure::LeaseRejected) {
+                    if (decision.failure == NodeSessionServiceFailure::Standby) {
+                        // Not a fault: say so once, then keep asking at a
+                        // steady pace rather than backing off further.
+                        bool first_standby = false;
+                        {
+                            const std::lock_guard lock{resource_mutex};
+                            first_standby = assignment.assigned() ||
+                                            !standby_reported;
+                            assignment = NodeAssignment{};
+                            standby_reported = true;
+                        }
+                        if (first_standby) {
+                            std::fprintf(stderr,
+                                         "node session: standing by - no "
+                                         "Render Server card in use is bound "
+                                         "to this machine\n");
+                            std::fflush(stderr);
+                        }
+                        retry_delay = config.standby_retry_interval;
+                        lease_rejected_since.reset();
+                    }
+                    if (decision.failure == NodeSessionServiceFailure::MachineIdInUse) {
                         const auto now = std::chrono::steady_clock::now();
                         if (!lease_rejected_since) lease_rejected_since = now;
                         decision.retry = now - *lease_rejected_since <
@@ -536,14 +592,18 @@ public:
                     if (!wait_backoff(retry_delay)) {
                         break;
                     }
-                    backoff = grow_backoff(
-                        backoff, config.reconnect_max_delay);
+                    if (decision.failure != NodeSessionServiceFailure::Standby) {
+                        backoff = grow_backoff(
+                            backoff, config.reconnect_max_delay);
+                    }
                     continue;
                 }
 
                 {
                     const std::lock_guard lock{resource_mutex};
                     observed_director_epoch = session->director_epoch();
+                    assignment = session->assignment();
+                    standby_reported = false;
                 }
                 counters.successful_resumes.fetch_add(
                     1U, std::memory_order_relaxed);
@@ -725,6 +785,8 @@ public:
     mutable std::mutex resource_mutex;
     std::shared_ptr<NodeResumeSession> active_session;
     Id128 observed_director_epoch{};
+    NodeAssignment assignment{};
+    bool standby_reported{};
     RuntimeAssetAdoption runtime_asset_adoption{};
     RuntimeOutputSync runtime_output_sync{};
     RuntimeTracking runtime_tracking{};
@@ -1092,6 +1154,7 @@ NodeSessionServiceSnapshot NodeSessionService::snapshot() const noexcept {
         state_->phase.load(std::memory_order_acquire),
         state_->last_failure.load(std::memory_order_acquire),
         {},
+        {},
         0U,
         0U,
         0U,
@@ -1101,6 +1164,7 @@ NodeSessionServiceSnapshot NodeSessionService::snapshot() const noexcept {
         {
             const std::lock_guard lock{state_->resource_mutex};
             result.director_epoch = state_->observed_director_epoch;
+            result.assignment = state_->assignment;
             session = state_->active_session;
         }
         if (session) {

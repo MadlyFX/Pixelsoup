@@ -36,7 +36,8 @@ struct RenderMachineStatus final {
     std::string show_id;
     // Why the agent is not running, once it has failed to start.
     std::string agent_error;
-    core::u32 node_index{};
+    // What a Render Server card in the editor binds to.
+    std::string machine_id;
     std::string director;
     // Discovery describes available editors, not whether a show session joined.
     std::string editor_search;
@@ -45,6 +46,10 @@ struct RenderMachineStatus final {
     std::string discovery;
     bool password_set{};
     net::ClusterProcessState process{net::ClusterProcessState::Stopped};
+    // The render process is running and the Director told it no Render
+    // Server card in use is bound to this machine: it opens no outputs and
+    // waits. Not a fault.
+    bool standing_by{};
     std::string process_message;
     core::u64 accepted_requests{};
     core::u64 refused_requests{};
@@ -89,7 +94,8 @@ enum class RenderMachineAction : core::u8 {
 struct RenderMachinePanelLayout final {
     gui::Rect address;
     gui::Rect port;
-    gui::Rect node_index;
+    // The note under the process line while the machine stands by.
+    gui::Rect standing_by;
     gui::Rect password;
     gui::Rect clear_password;
     gui::Rect control_port;

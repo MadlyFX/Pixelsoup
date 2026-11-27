@@ -73,7 +73,6 @@ private:
     app::RenderMachineForm form =
         app::render_machine_form(persist::Preferences{});
     form.director_address = "192.168.1.20";
-    form.node_index = "3";
     form.show_id = std::string{app::render_machine_default_show_id};
     return form;
 }
@@ -84,11 +83,11 @@ void a_first_launch_has_nothing_stored_and_opens_the_form() {
     RM_CHECK(config.error().issue == app::RenderMachineConfigIssue::NotSetUp);
 
     // The form starts from the values a typical render machine keeps: the
-    // Director's usual port, node 0, the automatic control port, no password.
+    // Director's usual port, the automatic control port, no password. It
+    // asks for no node index: the editor's card for this machine decides.
     const auto form = app::render_machine_form(persist::Preferences{});
     RM_CHECK(form.director_address.empty());
     RM_CHECK(form.director_port == "45060");
-    RM_CHECK(form.node_index.empty());
     RM_CHECK(form.control_port.empty());
     RM_CHECK(form.show_id.empty());
     RM_CHECK(!form.password_set);
@@ -113,9 +112,8 @@ void the_form_is_saved_once_and_later_launches_start_from_it() {
     RM_CHECK(config);
     RM_CHECK(config.value().director.address().to_string() == "192.168.1.20");
     RM_CHECK(config.value().director.port() == 45'060U);
-    RM_CHECK(config.value().node_index == 3U);
-    // Where the editor's Hardware Map looks for node 3.
-    RM_CHECK(config.value().control_port == 47'843U);
+    // One default port for every render machine; discovery tells the editor.
+    RM_CHECK(config.value().control_port == 47'840U);
     RM_CHECK(!config.value().password_set);
     RM_CHECK(net::lifecycle_key_is_unsecured(config.value().lifecycle_key));
 
@@ -127,8 +125,11 @@ void the_form_is_saved_once_and_later_launches_start_from_it() {
                                                         executable);
     RM_CHECK(agent.listen.address().is_unspecified());
     RM_CHECK(agent.listen.address().is_v4());
-    RM_CHECK(agent.listen.port() == 47'843U);
-    RM_CHECK(agent.node_index == 3U);
+    RM_CHECK(agent.listen.port() == 47'840U);
+    // No node index of its own; discovery advertises the machine ID a card
+    // binds to, which is the ID its render process says at hello.
+    RM_CHECK(!agent.node_index.has_value());
+    RM_CHECK(agent.machine_id == config.value().node_id);
     RM_CHECK(agent.child == executable);
     RM_CHECK(agent.autostart);
     RM_CHECK(agent.discovery_port == net::cluster_discovery_port);
@@ -140,7 +141,8 @@ void the_form_is_saved_once_and_later_launches_start_from_it() {
     RM_CHECK(contains(arguments, "--director-connect=192.168.1.20:45060"));
     RM_CHECK(contains(arguments,
                       "--show-id=0000000000000001000000000000000B"));
-    RM_CHECK(any_starts_with(arguments, "--node-id="));
+    RM_CHECK(contains(arguments, "--node-id=" + app::format_machine_id(
+                                                    config.value().node_id)));
     RM_CHECK(config.value().node_id);
     RM_CHECK(stored.value().render_machine_node_id.size() == 32U);
     RM_CHECK(contains(arguments,
@@ -150,18 +152,38 @@ void the_form_is_saved_once_and_later_launches_start_from_it() {
     RM_CHECK(contains(arguments, "--output"));
     RM_CHECK(!contains(arguments, "--scene"));
     RM_CHECK(contains(arguments, "--borderless"));
-    // The agent appends its own --node-index.
+    // The Director assigns the card at hello: no --node-index anywhere.
     RM_CHECK(!any_starts_with(arguments, "--node-index="));
 }
 
-void node_identities_follow_the_scripts() {
-    // Node 0 keeps the identity the bundled demo uses.
-    const auto node_zero = app::render_machine_node_id(0U);
-    RM_CHECK(node_zero.high == 0U);
-    RM_CHECK(node_zero.low == 0x2AU);
-    RM_CHECK(app::render_machine_node_id(5U).low == 0x2FU);
-    RM_CHECK(app::render_machine_default_control_port(0U) == 47'840U);
-    RM_CHECK(app::render_machine_default_control_port(12U) == 47'852U);
+void a_machine_id_is_generated_once_and_kept() {
+    const auto first =
+        app::apply_render_machine_form(typed_form(), persist::Preferences{});
+    RM_CHECK(first);
+    const std::string id = first.value().render_machine_node_id;
+    RM_CHECK(id.size() == 32U);
+    RM_CHECK(id != std::string(32U, '0'));
+    // Saving again - another address, a password - keeps it: the card in the
+    // project is bound to it.
+    auto changed = app::render_machine_form(first.value());
+    changed.director_address = "192.168.1.21";
+    changed.password = "secret";
+    changed.password_edited = true;
+    const auto second =
+        app::apply_render_machine_form(changed, first.value());
+    RM_CHECK(second);
+    RM_CHECK(second.value().render_machine_node_id == id);
+    // Another machine set up from nothing gets a different one.
+    const auto other =
+        app::apply_render_machine_form(typed_form(), persist::Preferences{});
+    RM_CHECK(other);
+    RM_CHECK(other.value().render_machine_node_id != id);
+    // Settings with no ID cannot start until they are saved again.
+    persist::Preferences missing = first.value();
+    missing.render_machine_node_id.clear();
+    const auto refused = app::render_machine_config(missing);
+    RM_CHECK(!refused);
+    RM_CHECK(refused.error().issue == app::RenderMachineConfigIssue::Invalid);
 }
 
 void the_password_is_kept_only_as_its_key_and_survives_an_untouched_form() {
@@ -183,12 +205,12 @@ void the_password_is_kept_only_as_its_key_and_survives_an_untouched_form() {
     auto reopened = app::render_machine_form(with_password.value());
     RM_CHECK(reopened.password_set);
     RM_CHECK(reopened.password.empty());
-    reopened.node_index = "4";
+    reopened.control_port = "47844";
     const auto untouched =
         app::apply_render_machine_form(reopened, with_password.value());
     RM_CHECK(untouched);
     RM_CHECK(untouched.value().lifecycle_password_key == expected);
-    RM_CHECK(untouched.value().render_machine_node_index == 4U);
+    RM_CHECK(untouched.value().render_machine_control_port == 47'844U);
 
     // Clearing it is a choice that sticks: the agent runs unsecured.
     reopened.password.clear();
@@ -240,7 +262,7 @@ void saving_the_form_keeps_the_editors_own_settings() {
     RM_CHECK(applied.value().director_epoch == stored.director_epoch);
     RM_CHECK(applied.value().wal_path == stored.wal_path);
     RM_CHECK(applied.value().output_buffer_frames == 30U);
-    RM_CHECK(applied.value().render_machine_node_index == 3U);
+    RM_CHECK(applied.value().render_machine_director == "192.168.1.20:45060");
 }
 
 void advanced_values_are_optional_and_round_trip() {
@@ -263,7 +285,6 @@ void advanced_values_are_optional_and_round_trip() {
     const auto reopened = app::render_machine_form(applied.value());
     RM_CHECK(reopened.director_address == "192.168.1.20");
     RM_CHECK(reopened.director_port == "45060");
-    RM_CHECK(reopened.node_index == "3");
     RM_CHECK(reopened.control_port == "47950");
     RM_CHECK(reopened.show_id == "0000000000000001000000000000000C");
 }
@@ -326,16 +347,6 @@ void out_of_range_numbers_and_identities_are_named_in_the_form() {
         edit(form);
         return app::apply_render_machine_form(form, persist::Preferences{});
     };
-    for (const std::string_view index : {"4096", "-1", "two", "1.5"}) {
-        const auto result = refused([index](app::RenderMachineForm& form) {
-            form.node_index = std::string{index};
-        });
-        RM_CHECK(!result);
-        RM_CHECK(result.error().field == app::RenderMachineField::NodeIndex);
-    }
-    const auto highest = refused(
-        [](app::RenderMachineForm& form) { form.node_index = "4095"; });
-    RM_CHECK(highest);
     for (const std::string_view port : {"0", "65536", "auto"}) {
         const auto result = refused([port](app::RenderMachineForm& form) {
             form.control_port = std::string{port};
@@ -442,7 +453,6 @@ void the_editor_opens_as_a_director_on_stored_or_default_identity() {
 void automatic_discovery_is_saved_without_a_stale_address() {
     const TempDirectory temporary;
     auto form = app::render_machine_form(persist::Preferences{});
-    form.node_index = "7";
     form.show_id = "00000000000000110000000000000023";
     const auto applied = app::apply_render_machine_form(form, persist::Preferences{});
     RM_CHECK(applied);
@@ -453,7 +463,6 @@ void automatic_discovery_is_saved_without_a_stale_address() {
     const auto config = app::render_machine_config(loaded.value());
     RM_CHECK(config);
     RM_CHECK(config.value().discover_director);
-    RM_CHECK(config.value().node_index == 7U);
     RM_CHECK(config.value().show_id.high == 0x11U);
     RM_CHECK(config.value().show_id.low == 0x23U);
     RM_CHECK(contains(app::render_machine_child_arguments(config.value()),
@@ -472,25 +481,17 @@ void automatic_discovery_is_saved_without_a_stale_address() {
     const auto fresh = app::apply_render_machine_form(
         app::render_machine_form(persist::Preferences{}), persist::Preferences{});
     RM_CHECK(fresh);
-    RM_CHECK(fresh.value().render_machine_node_index == net::automatic_node_index);
     RM_CHECK(fresh.value().render_machine_show_id.empty());
     RM_CHECK(fresh.value().render_machine_node_id.size() == 32U);
     RM_CHECK(persist::save_preferences(temporary.file("full-auto.bin"), fresh.value()));
     const auto reloaded = persist::load_preferences(temporary.file("full-auto.bin"));
     RM_CHECK(reloaded);
     const auto identity = app::render_machine_config(reloaded.value());
-    RM_CHECK(identity && identity.value().automatic_index && !identity.value().show_id);
+    RM_CHECK(identity && !identity.value().show_id);
     const auto resaved = app::apply_render_machine_form(
         app::render_machine_form(reloaded.value()), reloaded.value());
     RM_CHECK(resaved);
     RM_CHECK(resaved.value().render_machine_node_id == fresh.value().render_machine_node_id);
-    persist::Preferences existing_machine;
-    existing_machine.render_machine_director = "192.0.2.5:45123";
-    existing_machine.render_machine_node_index = 3U;
-    const auto switched = app::apply_render_machine_form(
-        app::render_machine_form(persist::Preferences{}), existing_machine);
-    RM_CHECK(switched);
-    RM_CHECK(switched.value().render_machine_node_id == "0000000000000000000000000000002D");
 }
 
 constexpr std::array<Case, 12U> cases{{
@@ -500,8 +501,8 @@ constexpr std::array<Case, 12U> cases{{
      &a_first_launch_has_nothing_stored_and_opens_the_form},
     {"the form is saved once and later launches start from it",
      &the_form_is_saved_once_and_later_launches_start_from_it},
-    {"node identities follow the scripts",
-     &node_identities_follow_the_scripts},
+    {"a machine id is generated once and kept",
+     &a_machine_id_is_generated_once_and_kept},
     {"the password is kept only as its key and survives an untouched form",
      &the_password_is_kept_only_as_its_key_and_survives_an_untouched_form},
     {"saving the form keeps the editor's own settings",

@@ -369,22 +369,22 @@ Launch `pixelsoup.exe` with no arguments (a double-click, a shortcut, or
 `pixelsoup.exe --render-machine`):
 
 1. The first launch opens **SET UP THIS RENDER MACHINE**. The control machine
-   is discovered automatically. Leave the address, Node index and Show ID
-   overrides empty, and enter the render node password from the editor's
-   **File > Preferences** - or nothing if none is set there. Advanced: a
-   control port other than 47840 + assigned node index, and an explicit show
-   ID to filter several editors. The discovered editor supplies the show ID
-   and saves a unique node index for this machine's saved identity. Simultaneous
-   enrollments are serialized; conflicting manual indices are refused.
-   The table is stored beside the Director WAL as `<wal>.nodes-<show-id>.bin`.
-   Preserve it and the node's Preferences to retain assignments across restarts.
+   is discovered automatically. Leave the address and Show ID overrides empty,
+   and enter the render node password from the editor's **File > Preferences**
+   - or nothing if none is set there. Advanced: a control port other than
+   47840, and an explicit show ID to filter several editors. Saving generates
+   this machine's ID once; the window shows it. The machine has no node index:
+   in the editor's Hardware Map, drag it from Detected on network onto the
+   Render Server card it drives. The card holds the machine ID and is the only
+   record of which machine drives which wall, so preserving the project and
+   the machine's Preferences preserves the setup.
    The render process discovers the editor's current address and port on each
    start or restart and waits when none is found. Several editors for the same
    show require closing the extra editors or setting a manual address and port.
    A manual address also supports networks where discovery cannot reach the
-   editor. Clear previously saved address, index and show overrides to enable
-   their automatic values. A missing or unavailable editor leaves the window
-   waiting without starting a render process with placeholder identity.
+   editor. Clear previously saved address and show overrides to enable their
+   automatic values. Until a card in use is bound to it, the machine stands by:
+   connected, no outputs open, no fault.
    **OPEN EDITOR**, on the form and in the status view, starts the operator
    editor on this machine as its Director instead (port 45060 on every
    interface, the standard show, unless Preferences stores a Director
@@ -392,7 +392,8 @@ Launch `pixelsoup.exe` with no arguments (a double-click, a shortcut, or
    render machine keeps running beside the editor.
 2. **SAVE AND START** stores the settings in this machine's per-user
    Preferences (never a project, never sent anywhere), starts the agent on
-   every interface after identity assignment, and starts the render process.
+   every interface, and starts the render process, which stands by or opens
+   its card's outputs.
 3. Later launches go straight to the status view with those settings. A
    stored value that can no longer be used - a damaged settings file, an
    address that does not parse - reopens the form saying which.
@@ -516,7 +517,7 @@ that do not need remote rebuilds.
   address. Block lateral and Internet ingress by default.
 - Discovery (UDP 47839 inbound on render machines and Directors) lists nodes under
   DETECTED ON NETWORK in Hardware Map. It discloses each machine's host name,
-  node index, control port, and whether a password is set - nothing that
+  machine ID, control port, and whether a password is set - nothing that
   grants control - and its queries are padded so an agent cannot amplify
   traffic. On a network where even that is too much, start agents with
   `--lifecycle-discovery-port=0` (`-DiscoveryPort 0`) or leave the port closed

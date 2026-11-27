@@ -385,13 +385,28 @@ void project_control_settings_derive_each_listener_endpoint() {
     topology::HardwareMap map{};
     map.control = topology::HardwareControlSettings{
         doc::NodeId{90U}, 50'000U, true};
+    // Bound to a machine discovery found: reached where it answered, on its
+    // own port, whatever the card's slot.
     auto local = render_server(1U, 3U, "192.0.2.200:1234");
     local.address.clear();
+    local.machine_id = topology::HardwareMachineId{0x77U, 0x01U};
     map.devices.push_back(std::move(local));
+    // On another subnet: a manual address, with the project's base port.
     auto remote = render_server(2U, 4U, "192.0.2.201:1234");
     remote.address = "192.0.2.25";
     map.devices.push_back(std::move(remote));
+    // Bound to a machine discovery has not heard: nothing is dialled.
+    auto absent = render_server(3U, 5U, "192.0.2.202:1234");
+    absent.address.clear();
+    absent.machine_id = topology::HardwareMachineId{0x77U, 0x02U};
+    map.devices.push_back(std::move(absent));
 
+    controller.set_discovered_machines({
+        topology::DiscoveredRenderMachine{
+            topology::HardwareMachineId{0x77U, 0x01U}, "127.0.0.1:47843"},
+        topology::DiscoveredRenderMachine{
+            topology::HardwareMachineId{0x77U, 0x09U}, "127.0.0.1:47849"},
+    });
     controller.sync(wired(map));
     CONTROLLER_CHECK(wait_idle(controller));
     const std::lock_guard lock{observed_mutex};
@@ -409,10 +424,11 @@ void project_control_settings_derive_each_listener_endpoint() {
     const ObservedEndpoint* const remote_endpoint = endpoint_for(4U);
     CONTROLLER_CHECK(local_endpoint != nullptr);
     CONTROLLER_CHECK(local_endpoint->address == "127.0.0.1");
-    CONTROLLER_CHECK(local_endpoint->port == 50'003U);
+    CONTROLLER_CHECK(local_endpoint->port == 47'843U);
     CONTROLLER_CHECK(remote_endpoint != nullptr);
     CONTROLLER_CHECK(remote_endpoint->address == "192.0.2.25");
-    CONTROLLER_CHECK(remote_endpoint->port == 50'004U);
+    CONTROLLER_CHECK(remote_endpoint->port == 50'000U);
+    CONTROLLER_CHECK(endpoint_for(5U) == nullptr);
 }
 
 void duplicates_are_disabled_and_cluster_actions_skip_them() {

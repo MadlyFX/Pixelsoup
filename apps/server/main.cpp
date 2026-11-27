@@ -13,6 +13,7 @@
 #include "playback.hpp"
 #include "process_log.hpp"
 #include "render_machine.hpp"
+#include "render_server_directory.hpp"
 #include "render_machine_system.hpp"
 #include "render_machine_window.hpp"
 #include "sync_device_probe.hpp"
@@ -515,6 +516,56 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
     return 0;
 }
 
+// Waits for the Director's welcome to name this machine's card and output
+// slot. Standing by - no card in use is bound to this machine - is not a
+// fault: the session keeps asking and this keeps waiting. Nothing when the
+// process is asked to stop or the session faults. Each change is written
+// beside the log, where the render-machine window reads it.
+[[nodiscard]] std::optional<mediaserver::net::NodeAssignment>
+wait_for_node_assignment(const mediaserver::net::NodeSessionService &service,
+                         const volatile std::sig_atomic_t &stop,
+                         const std::filesystem::path &log_directory,
+                         const std::string &log_name) {
+    using mediaserver::app::NodeAssignmentState;
+    NodeAssignmentState published = NodeAssignmentState::Connecting;
+    static_cast<void>(mediaserver::app::write_node_assignment_state(
+        log_directory, log_name, published));
+    const auto publish = [&](NodeAssignmentState state) {
+        if (state != published) {
+            published = state;
+            static_cast<void>(mediaserver::app::write_node_assignment_state(
+                log_directory, log_name, state));
+        }
+    };
+    while (stop == 0) {
+        const auto status = service.snapshot();
+        if (status.assignment.assigned()) {
+            publish(NodeAssignmentState::Assigned);
+            std::cout << "node assigned output slot "
+                      << status.assignment.node_index;
+            if (status.assignment.render_server != 0U) {
+                std::cout << " for Render Server card "
+                          << status.assignment.render_server;
+            }
+            std::cout << '\n' << std::flush;
+            return status.assignment;
+        }
+        if (status.state ==
+            mediaserver::net::NodeSessionServiceState::Faulted) {
+            std::cerr << "node session supervisor faulted before an output "
+                         "was assigned (failure "
+                      << static_cast<unsigned>(status.last_failure) << ")\n";
+            return std::nullopt;
+        }
+        if (status.last_failure ==
+            mediaserver::net::NodeSessionServiceFailure::Standby) {
+            publish(NodeAssignmentState::Standby);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{50});
+    }
+    return std::nullopt;
+}
+
 // A render machine run from its stored settings: the setup form on the first
 // launch, the lifecycle agent from then on. --validate-startup reports what a
 // launch would start without opening a window, a port, or a process.
@@ -559,8 +610,8 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
                       << config.error().message << '\n';
             return 2;
         }
-        if (config.value().automatic_index || !config.value().show_id) {
-            std::cout << "pixelsoup render machine validated; editor assigns node index and show identity at launch\n";
+        if (!config.value().show_id) {
+            std::cout << "pixelsoup render machine validated; show identity comes from the editor at launch\n";
             return 0;
         }
         auto agent_config = mediaserver::app::render_machine_agent_config(
@@ -573,8 +624,8 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
         try {
             const mediaserver::app::LifecycleAgent agent{
                 std::move(agent_config)};
-            std::cout << "pixelsoup render machine validated; node-index="
-                      << config.value().node_index
+            std::cout << "pixelsoup render machine validated; machine-id="
+                      << format_id128(config.value().node_id)
                       << "; director=" << (config.value().discover_director
                           ? std::string{"auto"} : endpoint_text(config.value().director))
                       << "; control-port=" << config.value().control_port
@@ -626,7 +677,10 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
     std::optional<asio::ip::tcp::endpoint> director_connect;
     bool discover_director = false;
     bool discover_show = false;
-    bool automatic_node_index = false;
+    // An explicit --node-index asks the Director for that output window. It
+    // is for a command-line launch with no Render Server card; without it the
+    // Director assigns the card bound to this machine's --node-id.
+    bool node_index_requested = false;
     std::optional<mediaserver::net::Id128> show_id;
     std::optional<mediaserver::net::Id128> director_epoch;
     std::optional<mediaserver::net::Id128> node_id;
@@ -1018,8 +1072,6 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
         }
         constexpr std::string_view node_index_prefix = "--node-index=";
         if (argument.starts_with(node_index_prefix)) {
-            automatic_node_index = argument.substr(node_index_prefix.size()) == "auto";
-            if (automatic_node_index) continue;
             mediaserver::core::u64 parsed{};
             if (!parse_u64_argument(argument.substr(node_index_prefix.size()),
                                     parsed) ||
@@ -1029,6 +1081,7 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
                 return 2;
             }
             playback.node_index = static_cast<mediaserver::core::u32>(parsed);
+            node_index_requested = true;
             continue;
         }
         constexpr std::string_view surface_prefix = "--surface=";
@@ -1169,14 +1222,14 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
             log_name = "render-machine";
         } else if (lifecycle_listen) {
             log_name = mediaserver::app::agent_process_log_name(
-                lifecycle_node_index.value_or(0U));
+                lifecycle_node_index);
         } else if (has_role(roles, Role::Director)) {
             log_name = "director";
-        } else if (automatic_node_index) {
-            log_name = "node-auto";
         } else {
-            log_name =
-                mediaserver::app::node_process_log_name(playback.node_index);
+            log_name = mediaserver::app::node_process_log_name(
+                node_index_requested
+                    ? std::optional<mediaserver::core::u32>{playback.node_index}
+                    : std::nullopt);
         }
         // After the log is open, so the line a crash writes about its dump
         // lands in it. Only the Director has someone at its desktop to read
@@ -1279,17 +1332,28 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
                          "or playback options\n";
             return 2;
         }
-        if (!lifecycle_node_index || lifecycle_child.empty()) {
-            std::cerr << "--lifecycle-listen requires "
-                         "--lifecycle-node-index and --lifecycle-child\n";
+        if (lifecycle_child.empty()) {
+            std::cerr << "--lifecycle-listen requires --lifecycle-child\n";
             return 2;
         }
+        // The child's --node-id is the machine ID discovery advertises, so a
+        // Render Server card can be bound to this machine.
+        mediaserver::net::Id128 lifecycle_machine_id{};
         for (const std::string &argument : lifecycle_child_arguments) {
             if (std::string_view{argument}.starts_with("--node-index=")) {
                 std::cerr << "do not pass --node-index as a lifecycle child "
-                             "argument; the agent appends its configured "
-                             "identity automatically\n";
+                             "argument; use --lifecycle-node-index, which the "
+                             "agent appends itself\n";
                 return 2;
+            }
+            constexpr std::string_view child_node_id = "--node-id=";
+            if (std::string_view{argument}.starts_with(child_node_id)) {
+                mediaserver::net::Id128 parsed{};
+                if (parse_id128(std::string_view{argument}.substr(
+                                    child_node_id.size()),
+                                parsed)) {
+                    lifecycle_machine_id = parsed;
+                }
             }
         }
         // A password typed on the command line wins over one in a file; with
@@ -1318,7 +1382,8 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
         }
         mediaserver::app::LifecycleAgentConfig agent_config{};
         agent_config.listen = *lifecycle_listen;
-        agent_config.node_index = *lifecycle_node_index;
+        agent_config.node_index = lifecycle_node_index;
+        agent_config.machine_id = lifecycle_machine_id;
         agent_config.secret = secret;
         agent_config.child = child;
         agent_config.child_arguments = std::move(lifecycle_child_arguments);
@@ -1336,7 +1401,10 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
             mediaserver::app::LifecycleAgent agent{std::move(agent_config)};
             if (validate_startup) {
                 std::cout << "pixelsoup lifecycle agent validated; "
-                          << "node-index=" << *lifecycle_node_index
+                          << "node-index="
+                          << (lifecycle_node_index
+                                  ? std::to_string(*lifecycle_node_index)
+                                  : std::string{"assigned"})
                           << "; child=" << path_argument(child) << '\n';
                 return 0;
             }
@@ -1366,7 +1434,10 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
                 agent.apply(mediaserver::net::ClusterLifecycleCommand::Status);
             std::cout << "pixelsoup lifecycle agent ready; listen="
                       << endpoint_text(started.value())
-                      << "; node-index=" << *lifecycle_node_index
+                      << "; node-index="
+                      << (lifecycle_node_index
+                              ? std::to_string(*lifecycle_node_index)
+                              : std::string{"assigned"})
                       << "; process="
                       << cluster_process_state_text(child_status.state)
                       << "; child=" << path_argument(child)
@@ -1438,7 +1509,7 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
     const auto complete_node_session_options =
         static_cast<bool>(director_connect) && static_cast<bool>(show_id) &&
         static_cast<bool>(node_id) && static_cast<bool>(node_incarnation);
-    if ((discover_show || automatic_node_index) &&
+    if (discover_show &&
         (is_director || !complete_node_session_options)) {
         std::cerr << "automatic show/node identity requires a complete node session configuration\n";
         return 2;
@@ -1486,7 +1557,7 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
     }
 
     if (lifecycle_discovery_port.has_value()) {
-        if ((!is_director && !discover_director && !discover_show && !automatic_node_index) ||
+        if ((!is_director && !discover_director && !discover_show) ||
             (!is_director && *lifecycle_discovery_port == 0U)) {
             std::cerr << "outside lifecycle agent mode, "
                          "--lifecycle-discovery-port is used only by a "
@@ -1597,7 +1668,7 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
         if (!validate_startup && !install_service_stop_handlers()) {
             return 1;
         }
-        if ((discover_director || discover_show || automatic_node_index) && !validate_startup) {
+        if ((discover_director || discover_show) && !validate_startup) {
             mediaserver::net::ClusterDiscoveryBrowserConfig search;
             search.kind = mediaserver::net::ClusterDiscoveryKind::Director;
             search.port = playback.lifecycle_discovery_port;
@@ -1611,8 +1682,6 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
                       << std::flush;
             // Let a complete query round collect other editors before choosing.
             const auto choose_after = std::chrono::steady_clock::now() + search.query_interval;
-            std::unique_ptr<mediaserver::net::ClusterDiscoveryBrowser> enrollment;
-            mediaserver::core::u64 enrolled_instance{};
             while (stop_requested == 0) {
                 const auto found = browser.snapshot();
                 if (found.error) {
@@ -1623,35 +1692,9 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
                     if (const auto editor = mediaserver::net::discovered_director_identity(
                             found, discover_show ? mediaserver::net::Id128{} : *show_id,
                             discover_director ? std::nullopt : director_connect)) {
-                        if (!automatic_node_index) {
-                            director_connect = asio::ip::tcp::endpoint{editor->address, editor->control_port};
-                            show_id = editor->show_id;
-                            break;
-                        }
-                        if (!enrollment || enrolled_instance != editor->instance) {
-                            auto request = search;
-                            request.node_id = *node_id;
-                            request.director_instance = editor->instance;
-                            enrollment = std::make_unique<mediaserver::net::ClusterDiscoveryBrowser>(request);
-                            if (const auto error = enrollment->start()) {
-                                std::cerr << "could not request node index: " << error.message() << '\n';
-                                return 1;
-                            }
-                            enrolled_instance = editor->instance;
-                        }
-                        const auto assigned = mediaserver::net::discovered_director_identity(
-                            enrollment->snapshot(), editor->show_id);
-                        if (assigned) {
-                            if (assigned->assignment != mediaserver::net::NodeAssignmentStatus::Assigned) {
-                                std::cerr << "editor could not assign a node index (status "
-                                          << static_cast<unsigned>(assigned->assignment) << ")\n";
-                                return 1;
-                            }
-                            director_connect = asio::ip::tcp::endpoint{assigned->address, assigned->control_port};
-                            show_id = assigned->show_id;
-                            playback.node_index = assigned->node_index;
-                            break;
-                        }
+                        director_connect = asio::ip::tcp::endpoint{editor->address, editor->control_port};
+                        show_id = editor->show_id;
+                        break;
                     }
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds{50});
@@ -1667,7 +1710,9 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
             session_defaults.show_id = *show_id;
             session_defaults.node_id = *node_id;
             session_defaults.incarnation = *node_incarnation;
-            session_defaults.node_index = playback.node_index;
+            session_defaults.requested_node_index =
+                node_index_requested ? playback.node_index
+                                     : mediaserver::net::no_requested_node_index;
             mediaserver::net::NodeSessionServiceConfig service_config{
                 *director_connect,
                 std::move(session_defaults),
@@ -1692,6 +1737,24 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
                           << static_cast<unsigned>(started.error().code)
                           << ")\n";
                 return 1;
+            }
+            // The Director says at hello which card this machine renders for.
+            // Until it does - no card in use is bound here - the machine
+            // stands by: no windows, no fault, and the session keeps asking.
+            if (playback.enabled) {
+                const auto assignment = wait_for_node_assignment(
+                    *node_session, stop_requested, log_directory,
+                    mediaserver::app::node_process_log_name(
+                        node_index_requested
+                            ? std::optional<mediaserver::core::u32>{
+                                  playback.node_index}
+                            : std::nullopt));
+                if (!assignment) {
+                    node_session->stop();
+                    return stop_requested != 0 ? 0 : 1;
+                }
+                playback.node_index = assignment->node_index;
+                playback.render_server = assignment->render_server;
             }
         }
         std::cout << "pixelsoup 0.1.0 "
@@ -1851,6 +1914,11 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
     }
 
     constexpr std::size_t max_session_workers = 64U;
+    // Which card each render machine is bound to, published by the show loop
+    // and read by session workers at hello and heartbeat. Declared before the
+    // session service so it outlives every worker.
+    mediaserver::app::RenderServerDirectory render_servers;
+    playback.render_servers = &render_servers;
     std::optional<mediaserver::net::NodeSessionLeaseRegistry> session_leases;
     std::optional<mediaserver::net::DurableDirectorFrameReleaseAuthority>
         frame_release_authority;
@@ -1858,7 +1926,6 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
     std::optional<mediaserver::net::DirectorSessionService> session_service;
     std::optional<asio::ip::tcp::endpoint> bound_listener;
     std::optional<mediaserver::net::ClusterDiscoveryResponder> director_discovery;
-    std::shared_ptr<mediaserver::net::NodeIndexAssignments> node_assignments;
     if (!validate_startup && !install_service_stop_handlers()) {
         return 1;
     }
@@ -1878,13 +1945,7 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
             mediaserver::net::DirectorSessionConfig session_defaults;
             session_defaults.show_id = *show_id;
             session_defaults.director_epoch = *director_epoch;
-            if (!validate_startup) {
-                auto assignments_file = wal_path;
-                assignments_file += ".nodes-" + format_id128(*show_id) + ".bin";
-                node_assignments = std::make_shared<mediaserver::net::NodeIndexAssignments>(assignments_file);
-                session_defaults.node_assignments = node_assignments;
-                if (!node_assignments->ready()) std::cerr << node_assignments->error() << '\n';
-            }
+            session_defaults.assign_node = render_servers.resolver();
             session_service.emplace(
                 mediaserver::net::DirectorSessionServiceConfig{
                     *director_listen,
@@ -1925,7 +1986,6 @@ run_node_service_loop(const mediaserver::net::NodeSessionService &service) {
             advertise.control_endpoint = *bound_listener;
             advertise.kind = mediaserver::net::ClusterDiscoveryKind::Director;
             advertise.show_id = *show_id;
-            advertise.node_assignments = node_assignments;
             director_discovery.emplace(std::move(advertise));
             if (const auto error = director_discovery->start()) {
                 std::cerr << "editor discovery is unavailable: " << error.message()
